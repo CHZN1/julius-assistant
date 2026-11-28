@@ -11,6 +11,8 @@ from __future__ import annotations
 import os
 import subprocess
 
+from julius import platforms
+
 _cache: dict[str, str] = {}
 
 
@@ -23,7 +25,7 @@ def keychain(name: str) -> str | None:
     for service in (f"julius:{name}",):
         try:
             r = subprocess.run(
-                ["/usr/bin/security", "find-generic-password", "-a", user, "-s", service, "-w"],
+                platforms.current().secrets.read_command(user, service),
                 capture_output=True,
                 text=True,
                 timeout=5,

@@ -16,7 +16,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 
-LOG_DIR = Path(os.environ.get("JULIUS_LOG_DIR", "~/Library/Logs/Julius")).expanduser()
+from julius import platforms
+
+LOG_DIR = Path(
+    os.environ.get("JULIUS_LOG_DIR", str(platforms.current().folders.logs()))
+).expanduser()
 _KEY = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|[A-Fa-f0-9]{32,})")
 _SPEECH = re.compile(r"^\s*(YOU\b|JULIUS:|\[heard\b|\[ignored: Julius heard)")
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")

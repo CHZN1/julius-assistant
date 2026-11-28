@@ -16,9 +16,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from julius import platforms
 from julius.paths import REPO_ROOT
 
-LOG_DIR = Path("~/Library/Logs/Julius").expanduser()
+LOG_DIR = platforms.current().folders.logs()
 WAKE_LOG = REPO_ROOT / "julius_memory" / "wake_log.jsonl"
 
 # (category, severity, pattern on the console message). First match wins. severity: problem | notice | info

@@ -13,7 +13,6 @@ import argparse
 import contextlib
 import json
 import os
-import plistlib
 import statistics
 import subprocess
 import sys
@@ -24,12 +23,13 @@ from typing import Any
 
 from julius import platforms
 from julius.paths import REPO_ROOT
+from julius.platforms.base import Job
 
 ROOT = REPO_ROOT
-LOG_DIR = Path("~/Library/Logs/Julius").expanduser()
+LOG_DIR = platforms.current().folders.logs()
 SAMPLES = LOG_DIR / "soak.jsonl"
 LABEL = "com.julius.soak"
-PLIST = Path("~/Library/LaunchAgents").expanduser() / f"{LABEL}.plist"
+PLIST = platforms.current().services.definition_path(LABEL)
 SERVICE = "com.julius.assistant"
 PY = sys.executable
 
@@ -238,20 +238,23 @@ def report(since: Any | None = None) -> Any:
 
 
 def install(runner: Callable = subprocess.run) -> Any:
-    d = {
-        "Label": LABEL,
-        "ProgramArguments": [PY, "-m", "julius.service.soak", "run"],
-        "WorkingDirectory": str(ROOT),
-        "RunAtLoad": True,
-        "KeepAlive": True,
-        "StandardOutPath": str(LOG_DIR / "soak.out"),
-        "StandardErrorPath": str(LOG_DIR / "soak.err"),
-        "ProcessType": "Background",
-        "Nice": 10,
-    }
+    services = platforms.current().services
+    d = services.definition(
+        Job(
+            LABEL,
+            [PY, "-m", "julius.service.soak", "run"],
+            cwd=str(ROOT),
+            at_load=True,
+            keep_alive=True,
+            stdout=str(LOG_DIR / "soak.out"),
+            stderr=str(LOG_DIR / "soak.err"),
+            kind="background",
+            nice=10,
+        )
+    )
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
-    PLIST.write_bytes(plistlib.dumps(d))
+    PLIST.write_bytes(services.encode(d))
     runner(platforms.current().services.unload(LABEL), capture_output=True, text=True)
     r = runner(platforms.current().services.load(PLIST), capture_output=True, text=True)
     return r.returncode == 0, (r.stderr or r.stdout).strip()

@@ -9,7 +9,6 @@ Results are appended to JULIUS_POSTSOAK.md. It then STOPS: it does not run the v
 
 import datetime
 import os
-import plistlib
 import subprocess
 import sys
 import time
@@ -19,12 +18,13 @@ from typing import Any
 
 from julius import platforms
 from julius.paths import REPO_ROOT
+from julius.platforms.base import Job
 
 ROOT = REPO_ROOT
 PY = sys.executable
 LABEL = "com.julius.postsoak"
-PLIST = Path("~/Library/LaunchAgents").expanduser() / f"{LABEL}.plist"
-LOG_DIR = Path("~/Library/Logs/Julius").expanduser()
+PLIST = platforms.current().services.definition_path(LABEL)
+LOG_DIR = platforms.current().folders.logs()
 DONE = LOG_DIR / "postsoak.done"
 SOAK_START = "2026-11-08T00:13"
 SOAK_END = "2026-11-09T00:13:48"
@@ -143,26 +143,27 @@ def run(
 
 
 def plist_dict() -> dict[str, Any]:
-    return {
-        "Label": LABEL,
-        "ProgramArguments": [PY, "-m", "julius.service.postsoak", "run"],
-        "WorkingDirectory": str(ROOT),
-        "StartCalendarInterval": {"Month": 11, "Day": 9, "Hour": 0, "Minute": 15},
-        "RunAtLoad": False,
-        "LimitLoadToSessionType": "Aqua",
-        "EnvironmentVariables": {
-            "PATH": f"{Path(PY).parent}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        },
-        "StandardOutPath": str(LOG_DIR / "postsoak.out"),
-        "StandardErrorPath": str(LOG_DIR / "postsoak.err"),
-    }
+    services = platforms.current().services
+    return services.definition(
+        Job(
+            LABEL,
+            [PY, "-m", "julius.service.postsoak", "run"],
+            cwd=str(ROOT),
+            calendar={"month": 11, "day": 9, "hour": 0, "minute": 15},
+            at_load=False,
+            gui_session=True,
+            env={"PATH": services.default_path(Path(PY).parent)},
+            stdout=str(LOG_DIR / "postsoak.out"),
+            stderr=str(LOG_DIR / "postsoak.err"),
+        )
+    )
 
 
 def main(argv: list[str]) -> Any:
     cmd = (argv[1:2] or ["run"])[0]
     if cmd == "schedule":
         LOG_DIR.mkdir(parents=True, exist_ok=True)
-        PLIST.write_bytes(plistlib.dumps(plist_dict()))
+        PLIST.write_bytes(platforms.current().services.encode(plist_dict()))
         subprocess.run(platforms.current().services.unload(LABEL), capture_output=True)
         r = subprocess.run(platforms.current().services.load(PLIST), capture_output=True, text=True)
         print(

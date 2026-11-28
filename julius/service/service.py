@@ -12,7 +12,6 @@ No API key is written into the plist: Julius reads ANTHROPIC_API_KEY from the re
 
 import contextlib
 import json
-import plistlib
 import subprocess
 import sys
 import time
@@ -22,39 +21,41 @@ from typing import Any
 
 from julius import platforms, state
 from julius.paths import REPO_ROOT
+from julius.platforms.base import Job
 from julius.profile import CLOUD_DEFAULTS
 
 ROOT = REPO_ROOT
 LABEL = "com.julius.assistant"
-PLIST = Path("~/Library/LaunchAgents").expanduser() / f"{LABEL}.plist"
+PLIST = platforms.current().services.definition_path(LABEL)
 PY = sys.executable
 
 
 def plist_dict(root: Path = ROOT, log_dir: str | None = None) -> dict[str, Any]:
-    log_dir = Path(log_dir or "~/Library/Logs/Julius").expanduser()
-    return {
-        "Label": LABEL,
-        # python directly, not via run_julius.sh: macOS attributes file access (the CHZN drive) to the launched binary, and a shell in between would make the Full Disk Access grant for this interpreter useless. run_julius.sh stays for manual runs.
-        "ProgramArguments": [PY, "-u", "-m", "julius"],
-        "WorkingDirectory": str(root),
-        "RunAtLoad": True,
-        "KeepAlive": {
-            "SuccessfulExit": False
-        },  # restart after a crash or kill, not after a clean exit (off, Ctrl+C, /quit)
-        "ThrottleInterval": 15,
-        "ProcessType": "Interactive",
-        "LimitLoadToSessionType": "Aqua",
-        "Umask": 0o077,  # the logs launchd creates (stdout, stderr) are owner-only too
-        "EnvironmentVariables": {
-            "JULIUS_SERVICE": "1",
-            "JULIUS_PROFILE": "cloud",
-            **CLOUD_DEFAULTS,
-            "TMPDIR": str(state.tmp_dir()) + "/",
-            "PATH": f"{Path(PY).parent}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        },
-        "StandardOutPath": str(log_dir / "launchd.out"),
-        "StandardErrorPath": str(log_dir / "launchd.err"),
-    }
+    log_dir = Path(log_dir).expanduser() if log_dir else platforms.current().folders.logs()
+    services = platforms.current().services
+    return services.definition(
+        Job(
+            LABEL,
+            # python directly, not via run_julius.sh: macOS attributes file access (the CHZN drive) to the launched binary, and a shell in between would make the Full Disk Access grant for this interpreter useless. run_julius.sh stays for manual runs.
+            [PY, "-u", "-m", "julius"],
+            cwd=str(root),
+            at_load=True,
+            keep_alive="after-crash",  # restart after a crash or kill, not after a clean exit (off, Ctrl+C, /quit)
+            throttle_s=15,
+            kind="interactive",
+            gui_session=True,
+            umask=0o077,  # the logs the service manager creates (stdout, stderr) are owner-only too
+            env={
+                "JULIUS_SERVICE": "1",
+                "JULIUS_PROFILE": "cloud",
+                **CLOUD_DEFAULTS,
+                "TMPDIR": str(state.tmp_dir()) + "/",
+                "PATH": services.default_path(Path(PY).parent),
+            },
+            stdout=str(log_dir / "launchd.out"),
+            stderr=str(log_dir / "launchd.err"),
+        )
+    )
 
 
 def domain() -> str:
@@ -69,7 +70,7 @@ def on(runner: Callable = subprocess.run, plist_path: Path = PLIST) -> tuple[boo
     d = plist_dict()
     Path(d["StandardOutPath"]).parent.mkdir(parents=True, exist_ok=True)
     plist_path.parent.mkdir(parents=True, exist_ok=True)
-    plist_path.write_bytes(plistlib.dumps(d))
+    plist_path.write_bytes(platforms.current().services.encode(d))
     run(platforms.current().services.unload(LABEL), runner)  # reload cleanly if already loaded
     run(platforms.current().services.enable(LABEL), runner)
     r = run(platforms.current().services.load(plist_path), runner)
@@ -97,7 +98,7 @@ def status(runner: Callable = subprocess.run) -> dict[str, str | bool]:
     from julius import state
 
     out["quiet"] = state.is_quiet()
-    out["log"] = "~/Library/Logs/Julius/julius.jsonl"
+    out["log"] = str(LOG).replace(str(Path.home()), "~", 1)
     return out
 
 
@@ -105,7 +106,7 @@ def wake(runner: Callable = subprocess.run) -> bool:
     return run(platforms.current().services.signal(LABEL, "SIGUSR1"), runner).returncode == 0
 
 
-LOG = Path("~/Library/Logs/Julius/julius.jsonl").expanduser()
+LOG = platforms.current().folders.logs() / "julius.jsonl"
 
 
 def format_line(raw: str) -> str:
@@ -190,17 +191,20 @@ def doctor(
     except Exception as e:
         return f"cannot build the hotkey helper: {e}", ""
     pl = Path(workdir) / "julius_doctor.plist"
+    services = platforms.current().services
     pl.write_bytes(
-        plistlib.dumps(
-            {
-                "Label": label,
-                "ProgramArguments": [str(binary), *combos],
-                "RunAtLoad": True,
-                "LimitLoadToSessionType": "Aqua",
-                "EnvironmentVariables": {"JULIUS_HOTKEYD_NOWATCH": "1"},
-                "StandardOutPath": str(out_file),
-                "StandardErrorPath": str(Path(workdir) / "julius_doctor.err"),
-            }
+        services.encode(
+            services.definition(
+                Job(
+                    label,
+                    [str(binary), *combos],
+                    at_load=True,
+                    gui_session=True,
+                    env={"JULIUS_HOTKEYD_NOWATCH": "1"},
+                    stdout=str(out_file),
+                    stderr=str(Path(workdir) / "julius_doctor.err"),
+                )
+            )
         )
     )
     run(platforms.current().services.unload(label), runner)
@@ -280,7 +284,7 @@ def _cmd_smoke(argv: list[str]) -> int:
     from julius import config
     from julius.service import smoke
 
-    err_path = Path("~/Library/Logs/Julius/launchd.err").expanduser()
+    err_path = platforms.current().folders.logs() / "launchd.err"
     start, size = _smoke_window(argv, err_path)
 
     def err_tail() -> Any:

@@ -331,7 +331,7 @@ class EscapeAsCodingUser(_AsCodingUser, Escape):
 
         argv = ["/usr/bin/sandbox-exec", "-f", str(self.profile), *argv]
         return subprocess.run(
-            [ca.SUDO, "-n", "-u", RUN_AS, ca.CODE_RUN, self.t.id],
+            ["/usr/bin/sudo", "-n", "-u", RUN_AS, ca.CODE_RUN, self.t.id],
             input=json.dumps({"argv": argv, "env": {"PATH": "/usr/bin:/bin"}}),
             capture_output=True,
             text=True,

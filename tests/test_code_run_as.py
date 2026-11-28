@@ -105,7 +105,7 @@ class SudoRuleCheck(RunAsBase):
         usage = (2, "", "usage: code-run <task id>\n")
         with mock.patch.object(ca.subprocess, "run", side_effect=sudo(usage)):
             self.assertEqual(ca.run_as_problem("nobody"), "")
-        self.assertEqual(seen[-1], [ca.SUDO, "-n", "-u", "nobody", "/usr/bin/false"])
+        self.assertEqual(seen[-1], ["/usr/bin/sudo", "-n", "-u", "nobody", "/usr/bin/false"])
 
 
 class Launch(RunAsBase):
@@ -117,7 +117,7 @@ class Launch(RunAsBase):
         )  # its own claude: it can't read yours
         self.assertTrue(env["PATH"].startswith("/var/empty/.local/bin:"))
         run_argv, run_env, spec = ca.launch(t, argv, env)
-        self.assertEqual(run_argv, [ca.SUDO, "-n", "-u", "nobody", ca.CODE_RUN, t.id])
+        self.assertEqual(run_argv, ["/usr/bin/sudo", "-n", "-u", "nobody", ca.CODE_RUN, t.id])
         self.assertNotIn("sk-ant-secret-7781", " ".join(run_argv) + json.dumps(run_env))
         sent = json.loads(spec)
         self.assertEqual(sent["env"]["ANTHROPIC_API_KEY"], "sk-ant-secret-7781")
@@ -218,7 +218,9 @@ class Reaping(RunAsBase):
             ca._kill(
                 run, hard=True
             )  # sudo's process is root's: Julius can't signal it, the wrapper ends the task
-        self.assertEqual(calls[0], [ca.SUDO, "-n", "-u", "nobody", ca.CODE_REAP, t.id, "--all"])
+        self.assertEqual(
+            calls[0], ["/usr/bin/sudo", "-n", "-u", "nobody", ca.CODE_REAP, t.id, "--all"]
+        )
         self.assertEqual(len(calls), 2)
         run.proc.wait.assert_called()
 

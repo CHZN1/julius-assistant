@@ -67,7 +67,8 @@ def in_workspace(p: Path) -> bool:
 def refuse_destination(dst: Path) -> str | None:
     """Why an output folder is not allowed: only the workspace (and never a drive under /Volumes)."""
     d = Path(os.path.abspath(dst))
-    if str(d).startswith("/Volumes/") or str(Path(os.path.realpath(dst))).startswith("/Volumes/"):
+    drives = f"{platforms.current().volumes.root()}/"
+    if str(d).startswith(drives) or str(Path(os.path.realpath(dst))).startswith(drives):
         return "I never write to an external drive."
     if not in_workspace(d):
         return f"Converted copies go only into {workspace().name}."

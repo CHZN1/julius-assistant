@@ -6,6 +6,8 @@ import os
 import re
 from pathlib import Path
 
+from julius import platforms
+
 AUDIO_EXT = frozenset(
     {".wav", ".wave", ".aif", ".aiff", ".aifc", ".mp3", ".flac", ".m4a", ".caf", ".ogg"}
 )
@@ -31,22 +33,11 @@ _DENIED_SUFFIX = (
     ".nkc",
     ".ncw",
 )
-_DENIED_ROOTS = (
-    "/Library/Audio",
-    "/System",
-    "/Library/Application Support/Logic",
-    "/Library/Application Support/GarageBand",
-    "/Applications",
-)
 
 
 def _parts_reason(p: Path) -> str | None:
     s = str(p)
-    for root in _DENIED_ROOTS + (
-        os.path.expanduser("~/Library/Audio"),
-        os.path.expanduser("~/Library/Application Support/Logic"),
-        os.path.expanduser("~/Library/Application Support/GarageBand"),
-    ):
+    for root in platforms.current().folders.protected_music(Path(os.path.expanduser("~"))):
         if s == root or s.startswith(root + "/"):
             return "that is a protected music-software location"
     for part in p.parts:

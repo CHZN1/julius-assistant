@@ -257,9 +257,8 @@ def capture_screen(
     folder = tempfile.mkdtemp(prefix="julius_look_")
     out = Path(folder) / "shot.jpg"
     try:
-        cmd = ["/usr/sbin/screencapture", "-x", "-t", "jpg"]
-        cmd += ["-m"] if whole else ["-o", f"-l{int(win['id'])}"]
-        r = runner([*cmd, str(out)], capture_output=True, text=True, timeout=20)
+        cmd = platforms.current().screen.capture_command(out, None if whole else int(win["id"]))
+        r = runner(cmd, capture_output=True, text=True, timeout=20)
         if r.returncode != 0 or not out.exists() or out.stat().st_size < 1000:
             raise VisionProblem(
                 "I couldn't capture the screen. Screen Recording permission may be needed, in System Settings under Privacy and Security."

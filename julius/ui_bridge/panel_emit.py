@@ -8,7 +8,6 @@
 
 import re
 import subprocess
-import sys
 import threading
 import time
 import webbrowser
@@ -17,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from julius import identity, log
+from julius import identity, log, platforms
 from julius.ui_bridge import panel as pn
 from julius.ui_bridge import panelfiles as pf
 
@@ -247,9 +246,10 @@ CLOSE_RE = re.compile(
 
 
 def _opener(url: str) -> None:
-    if sys.platform == "darwin":
+    opener = platforms.current().opener
+    if opener.available():
         subprocess.run(
-            ["open", url], check=False, timeout=10
+            opener.open_command(url), check=False, timeout=10
         )  # a list, no shell; the URL comes from the stored card
     else:
         webbrowser.open(url)

@@ -10,7 +10,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from julius import config
+from julius import config, platforms
 from julius.music import policy
 
 DB_PATH = Path.home() / ".julius" / "sample_index.sqlite3"
@@ -20,14 +20,13 @@ _BPM = re.compile(r"(?<![a-z])(?:bpm[ _-]?(\d{2,3})|(\d{2,3})[ _-]?bpm)(?![a-z0-
 _KEY = re.compile(r"(?<![A-Za-z])([A-G][#b]?)[ _-]?(maj(?:or)?|min(?:or)?|m)(?![a-z])")
 
 
-VOLUMES = Path("/Volumes")
+VOLUMES = platforms.current().volumes.root()
 _UUID_CACHE: dict[str, tuple[float, str | None]] = {}
 _VOL_PREFIX = "volume:"
 
 
 def volume_uuid(mount: Path) -> str | None:
     """The volume UUID of a mounted drive (from diskutil, which needs no file access), or None."""
-    import plistlib
     import subprocess
     import time
 
@@ -37,10 +36,11 @@ def volume_uuid(mount: Path) -> str | None:
         return hit[1]
     uuid = None
     try:
+        vols = platforms.current().volumes
         out = subprocess.run(
-            ["diskutil", "info", "-plist", key], capture_output=True, timeout=10, check=True
+            vols.uuid_command(key), capture_output=True, timeout=10, check=True
         ).stdout
-        uuid = (plistlib.loads(out).get("VolumeUUID") or "").upper() or None
+        uuid = vols.parse_uuid(out)
     except Exception:
         uuid = None
     _UUID_CACHE[key] = (time.time(), uuid)

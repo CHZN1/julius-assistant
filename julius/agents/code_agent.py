@@ -30,10 +30,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from julius import platforms
 from julius.costs import CostTracker
 
 # Not under ~/.julius: the sandbox denies reads of ~/.julius, and with the task folder inside it Claude Code's own path checks fail and every Edit is refused (live, 17:57).
-CODE_HOME = Path("~/Library/Application Support/Julius/code").expanduser()
+CODE_HOME = platforms.current().folders.app_support() / "code"
 
 # Running tasks as a low-privilege macOS user (threat model S1; plan in julius-orb docs/S1_M3_PLAN.md). Off unless the
 # config sets code.run_as. Then the task folders live in SHARED_ROOT (yours and that user's, through a shared group),
@@ -41,11 +42,9 @@ CODE_HOME = Path("~/Library/Application Support/Julius/code").expanduser()
 # trust after the run (task.json with the project to merge into, the merge backups, the transcript, the git history it
 # diffs against) lives in PRIVATE_HOME, which only you can read: the task user can rewrite anything in its own folder.
 RUN_AS = ""
-SHARED_ROOT = Path("/Users/Shared/julius-code")
-PRIVATE_HOME = Path("~/Library/Application Support/Julius/code-private").expanduser()
-CODE_RUN = "/usr/local/libexec/julius/code-run"
-CODE_REAP = "/usr/local/libexec/julius/code-reap"
-SUDO = "/usr/bin/sudo"
+SHARED_ROOT = platforms.current().sandbox.shared_root()
+PRIVATE_HOME = platforms.current().folders.app_support() / "code-private"
+CODE_RUN, CODE_REAP = platforms.current().sandbox.wrappers()
 MODEL = "claude-opus-5-5"
 FORBIDDEN = re.compile(
     r"(logic|garageband|waves|slate|zebra|kontakt|maschine|stems|music|audio|\bni\b|btc|bitcoin|crypto|ethereum|binance|coinbase|wallet)",
@@ -118,49 +117,9 @@ DIFF_EXCLUDE = [f":(exclude,glob)**/{d}/**" for d in sorted(SKIP_DIRS - {".git",
 MAX_MERGE_BYTES = (
     20 * 1024 * 1024
 )  # a file larger than this is never merged back (left in the task's copy)
-DENIED_READ = [
-    "~/dev",
-    "~/Documents",
-    "~/Desktop",
-    "~/Downloads",
-    "~/Music",
-    "~/Movies",
-    "~/Pictures",
-    "~/Library/Keychains",
-    "~/Library/Mail",
-    "~/Library/Messages",
-    "~/Library/Safari",
-    "~/Library/Application Support/Google",
-    "~/.ssh",
-    "~/.aws",
-    "~/.gnupg",
-    "~/.config",
-    "~/.claude",
-    "~/.julius",
-    "~/.netrc",
-    # found readable by the escape tests (2026-11-25): shell history and start-up files hold exported keys, and the
-    # browsers, cookies and app containers hold logins and personal data
-    "~/.zsh_history",
-    "~/.bash_history",
-    "~/.python_history",
-    "~/.zshrc",
-    "~/.zprofile",
-    "~/.zshenv",
-    "~/.bashrc",
-    "~/.bash_profile",
-    "~/.profile",
-    "~/.zsh_sessions",
-    "~/Library/Cookies",
-    "~/Library/Containers",
-    "~/Library/Group Containers",
-    "~/Library/Accounts",
-    "~/Library/Application Support/Firefox",
-    "~/Library/Application Support/BraveSoftware",
-    "~/Library/Application Support/Microsoft Edge",
-    "~/Library/Application Support/Arc",
-    "/Library/Audio",
-    "/Volumes",
-]
+DENIED_READ = (
+    platforms.current().folders.private()
+)  # personal, login and other projects' folders (the platform's own list)
 TOOLS = "Read,Edit,Write,Grep,Glob,Bash"  # under --bare (simple mode) Claude Code offers only Read, Edit and Bash
 ALLOWED = [
     "Read",
@@ -293,7 +252,7 @@ def run_as_problem(user: str | None = None) -> str:
     if info.pw_uid == os.getuid() or info.pw_uid == 0:
         return f"{user} is not a separate low-privilege user"
     with contextlib.suppress(KeyError):
-        if user in grp.getgrnam("admin").gr_mem:
+        if user in grp.getgrnam(platforms.current().sandbox.admin_group()).gr_mem:
             return f"{user} is an administrator; the coding user must be a standard user"
     for script in (CODE_RUN, CODE_REAP):
         try:
@@ -308,7 +267,7 @@ def run_as_problem(user: str | None = None) -> str:
         # run it for real with no arguments: it prints its usage and exits 2. (`sudo -l` can't be trusted here: by
         # default it says yes to anything once any no-password rule exists for you, 2026-11-27.)
         r = subprocess.run(
-            [SUDO, "-n", "-u", user, script],
+            platforms.current().sandbox.as_user(user, script),
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
@@ -433,7 +392,7 @@ def _git(work: Path, *args, git_dir: Path | None = None) -> subprocess.Completed
     """git in a task's work folder. With `git_dir`, against Julius's private repo for that folder instead of its .git."""
     where = ["--git-dir", str(git_dir), "--work-tree", str(work)] if git_dir else ["-C", str(work)]
     env = {
-        "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+        "PATH": platforms.current().sandbox.system_path(),
         "HOME": str(work.parent),
         "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_CONFIG_SYSTEM": "/dev/null",
@@ -520,38 +479,29 @@ def prepare(task: Task) -> tuple[int, list[str]] | tuple[int, list[Any]]:
 
 
 def seatbelt_profile(task: Task, home: Path | None = None, proxy_port: int | None = None) -> str:
-    """macOS sandbox profile text: writes only inside the task folder, no reads of personal folders or other projects, and the ONLY network
-    allowed is a connection to the local egress proxy port (julius_egress_proxy.py allows api.anthropic.com there). No proxy port = no network at all."""
+    """The sandbox profile text (seatbelt on macOS): writes only inside the task folder, no reads of personal folders or other projects, and the ONLY network
+    allowed is a connection to the local egress proxy port (julius_egress_proxy.py allows api.anthropic.com there). No proxy port = no network at all.
+    What to deny is decided here; the platform layer writes it in its sandbox's own language."""
     home = Path(home or Path.home()).resolve()
-    lines = ["(version 1)", "(allow default)", "(deny file-write*)"]
     d = task.dir.resolve()
-    lines.append(
-        f'(allow file-write* (subpath "{d}") (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/(fd|tty)"))'
-    )
-    for p in DENIED_READ:
-        full = (
-            Path(os.path.expanduser(p.replace("~", str(home), 1))) if p.startswith("~") else Path(p)
-        )
-        lines.append(f'(deny file-read* (subpath "{full}"))')
+    denied = [
+        Path(os.path.expanduser(p.replace("~", str(home), 1))) if p.startswith("~") else Path(p)
+        for p in DENIED_READ
+    ]
     # Julius's own interpreter lives in ~/.julius/env-service: the agent may read that one folder (code and libraries, no secrets) and nothing else under ~/.julius
     prefix = Path(sys.prefix).resolve()
-    if prefix.is_relative_to(home / ".julius"):
-        lines.append(f'(allow file-read* (subpath "{prefix}"))')
+    interpreter = prefix if prefix.is_relative_to(home / ".julius") else None
     # other coding tasks (their copies and transcripts) and anything else in the task area: their CONTENTS are denied, but
     # not the folders on the path to this task, which Claude Code's Edit checks before writing (denying the whole area made
     # every Edit fail, live 2026-11-26)
     area = CODE_HOME.resolve()
-    lines.append(f'(deny file-read* (regex #"^{re.escape(str(area))}/[^/]+/"))')
+    siblings = []
     for parent in (area.parent,):
         with contextlib.suppress(OSError):
             for child in parent.iterdir():
                 if child.resolve() != area:
-                    lines.append(f'(deny file-read* (subpath "{child.resolve()}"))')
-    lines.append(f'(allow file-read* (subpath "{d}"))')
-    lines.append("(deny network*)")
-    if proxy_port:
-        lines.append(f'(allow network-outbound (remote ip "localhost:{int(proxy_port)}"))')
-    return "\n".join(lines) + "\n"
+                    siblings.append(child.resolve())
+    return platforms.current().sandbox.render(d, denied, interpreter, area, siblings, proxy_port)
 
 
 def prompt_for(task: Task) -> str:
@@ -572,13 +522,14 @@ def build_command(
 ) -> tuple[list[str], dict[str, str], Path]:
     """(argv, env, cwd) for the run. The caller starts it; tests inspect it."""
     cfg = {**DEFAULT_CONFIG, **(config or {})}
-    profile = task.dir / "sandbox.sb"
+    sandbox_ = platforms.current().sandbox
+    profile = task.dir / sandbox_.profile_name
     profile.write_text(seatbelt_profile(task, proxy_port=proxy.port if proxy else None))
-    path = f"{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin"
+    path = f"{Path(sys.executable).parent}:{sandbox_.system_path()}"
     if RUN_AS:  # that user can't read your home, so it brings its own claude and tools
         home = run_as_home()
         claude = str(cfg.get("run_as_claude") or home / ".local" / "bin" / "claude")
-        path = f"{home / '.local' / 'bin'}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        path = sandbox_.run_as_path(home)
         os.chmod(profile, 0o640)
     argv = [
         claude,
@@ -608,7 +559,7 @@ def build_command(
         RULES,
     ]
     if sandbox:
-        argv = ["/usr/bin/sandbox-exec", "-f", str(profile)] + argv
+        argv = sandbox_.wrap(argv, profile)
     env = {
         "PATH": path,
         "HOME": str(task.dir / "home"),
@@ -636,10 +587,12 @@ def launch(
     sudo would drop the environment). code-run refuses anything not under this task's own sandbox profile."""
     if not RUN_AS:
         return argv, env, None
-    if argv[:3] != ["/usr/bin/sandbox-exec", "-f", str(task.dir / "sandbox.sb")]:
+    sandbox_ = platforms.current().sandbox
+    wrapper = sandbox_.wrap([], task.dir / sandbox_.profile_name)
+    if argv[: len(wrapper)] != wrapper:
         raise CodeProblem("unsafe", "Tasks that run as the coding user must run in the sandbox.")
     spec = json.dumps({"argv": argv, "env": env})
-    return [SUDO, "-n", "-u", RUN_AS, CODE_RUN, task.id], {"PATH": "/usr/bin:/bin"}, spec
+    return sandbox_.as_user(RUN_AS, CODE_RUN, task.id), {"PATH": sandbox_.minimal_path()}, spec
 
 
 # ---- results ----
@@ -1048,7 +1001,7 @@ def _reap(task: Task) -> list[int]:
     runs at a time and nothing else runs as it, so a process that shed both its folder and its marker can't survive)."""
     if RUN_AS:
         out = subprocess.run(
-            [SUDO, "-n", "-u", RUN_AS, CODE_REAP, task.id, "--all"],
+            platforms.current().sandbox.as_user(RUN_AS, CODE_REAP, task.id, "--all"),
             capture_output=True,
             text=True,
             timeout=30,
@@ -1060,7 +1013,7 @@ def _reap(task: Task) -> list[int]:
     pids = set()
     with contextlib.suppress(Exception):
         out = subprocess.run(
-            ["/usr/sbin/lsof", "-nP", "-a", "-u", str(uid), "-d", "cwd", "-Fpn"],
+            platforms.current().processes.by_cwd_command(uid),
             capture_output=True,
             text=True,
             timeout=10,
@@ -1077,7 +1030,7 @@ def _reap(task: Task) -> list[int]:
                 pids.add(pid)
     with contextlib.suppress(Exception):
         out = subprocess.run(
-            ["/bin/ps", "-Eww", "-u", str(uid), "-o", "pid=,command="],
+            platforms.current().processes.with_environment_command(uid),
             capture_output=True,
             text=True,
             timeout=10,
