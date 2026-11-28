@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from julius.ui_bridge.connguard import GuardedServerMixin
+from julius.ui_bridge.connguard import GuardedServerMixin, StrictRequestLine
 from julius.ui_bridge.events import HOST, origin_ok
 
 DEFAULT_PORT = 8785
@@ -235,7 +235,7 @@ class PanelFiles:
         return self.open_ref(self.token, m.group(1)) if m else None
 
 
-class _Handler(BaseHTTPRequestHandler):
+class _Handler(StrictRequestLine, BaseHTTPRequestHandler):
     server_version = "JuliusPanel"
     sys_version = ""
     protocol_version = "HTTP/1.1"

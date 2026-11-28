@@ -536,6 +536,8 @@ def replay(paths):
             lambda m: m.group(1) + t.token.encode(),
             data,
         )
+        # and the panel picture: its name is random per run
+        data = re.sub(rb"/fuzzpaneltoken123/p/[A-Za-z0-9_-]+\.[a-z]+", t.panel_path.encode(), data)
         outcome, resp = exchange(port, data, wait_body=f["server"] != "feed")
         print(p, f["kind"], "->", outcome, resp[:120])
     return 0

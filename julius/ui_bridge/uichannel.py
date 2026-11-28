@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from julius import log
-from julius.ui_bridge.connguard import GuardedServerMixin
+from julius.ui_bridge.connguard import GuardedServerMixin, StrictRequestLine
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8775
@@ -329,7 +329,7 @@ class Channel:
     def start(self) -> "Channel":
         chan = self
 
-        class H(http.server.BaseHTTPRequestHandler):
+        class H(StrictRequestLine, http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.0"
             server_version = "Julius"
             timeout = 5  # a client that stalls mid-request is dropped

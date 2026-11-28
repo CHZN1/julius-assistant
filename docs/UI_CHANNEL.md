@@ -43,6 +43,9 @@ The sidebar's actions, by id: `{"action": "list"}`, `switch` (`id`), `new` (`tit
 
 Checks run in this order; the first failure answers.
 
+0. a request line with a control character (anything but plain spaces between method, path and version): 400. The
+   panel file server (8785) has the same rule, and the event feed (8765) refuses header lines without a colon (found by
+   the 24-hour port fuzz, 2026-11-28)
 1. `Host` other than `127.0.0.1:<port>` or `localhost:<port>`: 403 (DNS rebinding)
 2. any `Origin` header: 403 (the native app sends none; a web page always does; there is no CORS)
 3. missing or wrong token: 401 (constant-time compare); more than 20 of those in 10 s: 429. Bad-token requests have their own budget, so guessing is slow but can never lock the orb app out

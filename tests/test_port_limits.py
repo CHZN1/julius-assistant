@@ -165,6 +165,24 @@ class PanelFileServer(Guarded, unittest.TestCase):
         self.server.stop()
         self.tmp.cleanup()
 
+    def test_a_control_character_in_the_request_line_is_refused(self):
+        """Found by the 24-hour fuzz: Python's parser splits the request line on any whitespace, \\x1c included, so
+        "GET /<token>/p/x.png\\x1cHTTP/1.1" was served. Only plain spaces separate the parts now."""
+        for sep in (b"\x1c", b"\x1f", b"\x0b", b"\t"):
+            s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+            s.sendall(
+                b"GET /tok123"
+                + self.ref.encode()
+                + sep
+                + b"HTTP/1.1\r\nHost: 127.0.0.1:"
+                + str(self.port).encode()
+                + b"\r\nConnection: close\r\n\r\n"
+            )
+            got = s.recv(64)
+            s.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 400"), (sep, got))
+        self.assertTrue(self.good_request())
+
     def good_request(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/tok123" + self.ref, headers={"Host": f"127.0.0.1:{self.port}"})
@@ -270,6 +288,23 @@ class FuzzFindings(unittest.TestCase):
         ):
             got = self.handshake(*extra)
             self.assertTrue(got.startswith(b"HTTP/1.1 400"), (extra, got[:60]))
+
+
+class UiRequestLine(unittest.TestCase):
+    """The same rule on the UI channel (8775): only plain spaces between method, path and version."""
+
+    def test_a_control_character_in_the_request_line_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            ch = uc.Channel("t" * 32, {}, Path(d) / "audit.log", port=0).start()
+            try:
+                for line in (b"GET /v1/ping\x1cHTTP/1.0", b"GET\x1f/v1/ping HTTP/1.0"):
+                    s = socket.create_connection(("127.0.0.1", ch.port), timeout=5)
+                    s.sendall(line + b"\r\nHost: 127.0.0.1\r\n\r\n")
+                    got = s.recv(64)
+                    s.close()
+                    self.assertTrue(got.startswith(b"HTTP/1.0 400"), (line, got))
+            finally:
+                ch.stop()
 
 
 class FeedHeaderEnd(unittest.TestCase):
