@@ -103,6 +103,87 @@ class MacCommands(unittest.TestCase):
         self.assertEqual(self.m.speech.tts_worker(False), "julius.audio.tts_worker")
 
 
+class MacRecognition(unittest.TestCase):
+    """Slice 2: Whisper on MLX. Fake engine modules record exactly what reaches mlx-whisper and mlx.core."""
+
+    def fakes(self):
+        calls = []
+        mx = mock.Mock()
+        mx.set_cache_limit.side_effect = lambda v: calls.append(("cache", v)) or 7
+        mx.set_memory_limit.side_effect = lambda v: calls.append(("memory", v)) or 8
+        mx.synchronize.side_effect = lambda: calls.append(("sync",))
+        mx.clear_cache.side_effect = lambda: calls.append(("clear",))
+        mx.random.seed.side_effect = lambda v: calls.append(("seed", v))
+        whisper = mock.Mock()
+        whisper.transcribe.side_effect = lambda audio, **k: (
+            calls.append(("transcribe", audio, k)) or {"text": "hi"}
+        )
+        holder = mock.Mock(model="loaded", model_path="p")
+        modules = {
+            "mlx": mock.Mock(core=mx),
+            "mlx.core": mx,
+            "mlx_whisper": whisper,
+            "mlx_whisper.transcribe": mock.Mock(ModelHolder=holder),
+        }
+        return calls, holder, mock.patch.dict(sys.modules, modules)
+
+    def test_transcribe_passes_the_model_as_mlx_whisper_expects(self):
+        calls, _holder, modules = self.fakes()
+        with modules:
+            r = mac.MlxWhisper().transcribe(
+                "AUDIO", "mlx-community/m", language="en", no_speech_threshold=0.6
+            )
+        self.assertEqual(r, {"text": "hi"})
+        self.assertEqual(
+            calls,
+            [
+                (
+                    "transcribe",
+                    "AUDIO",
+                    {
+                        "path_or_hf_repo": "mlx-community/m",
+                        "language": "en",
+                        "no_speech_threshold": 0.6,
+                    },
+                )
+            ],
+        )
+
+    def test_seed(self):
+        calls, _holder, modules = self.fakes()
+        with modules:
+            mac.MlxWhisper().seed(1301)
+        self.assertEqual(calls, [("seed", 1301)])
+
+    def test_resources_set_limits_then_release_the_model(self):
+        calls, holder, modules = self.fakes()
+        with modules:
+            with mac.MlxWhisper().resources(True):
+                calls.append(("work",))
+        self.assertEqual(
+            calls,
+            [
+                ("cache", 128 * 1024**2),
+                ("memory", 3 * 1024**3),
+                ("work",),
+                ("sync",),
+                ("clear",),
+                ("memory", 8),
+                ("cache", 7),
+            ],
+        )
+        self.assertIsNone(holder.model)
+        self.assertIsNone(holder.model_path)
+
+    def test_resident_model_is_kept(self):
+        calls, holder, modules = self.fakes()
+        with modules:
+            with mac.MlxWhisper().resources(False):
+                pass
+        self.assertNotIn(("clear",), calls)
+        self.assertEqual(holder.model, "loaded")
+
+
 class OtherPlatforms(unittest.TestCase):
     def test_this_mac_gets_the_mac_implementation(self):
         if sys.platform == "darwin":
@@ -116,11 +197,21 @@ class OtherPlatforms(unittest.TestCase):
             p.services.restart("com.julius.assistant")
         self.assertIn("Login services", str(e.exception))
         self.assertIn("linux", str(e.exception))
+        self.assertFalse(p.recognition.available())
+        with self.assertRaises(platforms.PlatformUnsupported):
+            p.recognition.transcribe([], "model")
 
 
 # Exact command strings that only the platform layer may write. A caller that needs one asks platforms.current().
 MAC_ONLY = {"launchctl", "afconvert", "/usr/bin/osascript", "/usr/bin/clang", "-framework"}
 LAYER = ROOT / "julius" / "platforms"
+MLX_PACKAGES = {"mlx", "mlx_whisper", "mlx_lm", "mlx_audio"}
+# Not behind the layer yet (docs/PLATFORM.md). This list only shrinks.
+MLX_STILL_TO_MOVE = {
+    "julius/audio/mlx_tts_worker.py",  # the Mac speech worker itself, chosen by platforms.current().speech
+    "julius/audio/mlx_voice_support.py",  # used only by that worker
+    "julius/brain/backend.py",  # the local language model
+}
 
 
 class Boundary(unittest.TestCase):
@@ -133,6 +224,27 @@ class Boundary(unittest.TestCase):
                 if isinstance(node, ast.Constant) and node.value in MAC_ONLY:
                     found.append(f"{path.relative_to(ROOT)}:{node.lineno} {node.value!r}")
         self.assertEqual(found, [], "build these through julius.platforms.current()")
+
+    def test_mlx_is_imported_only_by_the_layer_and_the_modules_still_to_move(self):
+        found = []
+        for path in sorted((ROOT / "julius").rglob("*.py")):
+            rel = str(path.relative_to(ROOT))
+            if LAYER in path.parents or rel in MLX_STILL_TO_MOVE:
+                continue
+            for node in ast.walk(ast.parse(path.read_text(), rel)):
+                names = (
+                    [a.name for a in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module or ""]
+                    if isinstance(node, ast.ImportFrom)
+                    else []
+                )
+                found += [
+                    f"{rel}:{node.lineno} {n}" for n in names if n.split(".")[0] in MLX_PACKAGES
+                ]
+        self.assertEqual(
+            found, [], "go through julius.platforms.current().recognition (or add an interface)"
+        )
 
 
 if __name__ == "__main__":

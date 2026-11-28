@@ -7,13 +7,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-import mlx_whisper
 import numpy as np
 import soundfile as sf
 from numpy import ndarray
 
 import julius.memory.sessions as jm
-from julius import identity, log
+from julius import identity, log, platforms
 from julius.audio.asr_resources import recognition_resources
 from julius.audio.listening import has_voice_activity, has_wake
 from julius.audio.speech_text import fix_transcript
@@ -23,6 +22,10 @@ from julius.runtime.speech import CLONE_BACKENDS
 from julius.wake import engine
 
 NO_SPEECH_LIMIT = 0.6
+
+recognizer = platforms.current().recognition
+if recognizer.available():
+    recognizer.preload()  # the engine's import cost is paid at start-up, as it always was
 
 
 def save_utterance(s: Session, audio: Any) -> None:
@@ -78,9 +81,9 @@ def _whisper(s: Session, audio: ndarray, wake: bool) -> dict:
     language = os.environ.get("JULIUS_ASR_LANGUAGE", "en")
     hint = s.wake_hint if wake else request_hint(s.asr_hint)
     with recognition_resources(os.environ.get("JULIUS_ASR_RESIDENT", resident_default) == "0"):
-        return mlx_whisper.transcribe(
+        return recognizer.transcribe(
             audio,
-            path_or_hf_repo=s.asr_model,
+            s.asr_model,
             condition_on_previous_text=False,
             language=None if language in ("", "auto") else language,
             no_speech_threshold=NO_SPEECH_LIMIT,
@@ -165,8 +168,8 @@ def setup_wake(s: Session) -> None:
     if os.environ.get("JULIUS_ASR_RESIDENT") == "1":
         # Load Whisper now so the first wake of the day is as fast as the rest.
         threading.Thread(
-            target=lambda: mlx_whisper.transcribe(
-                np.zeros(SAMPLE_RATE, np.float32), path_or_hf_repo=s.asr_model, language="en"
+            target=lambda: recognizer.transcribe(
+                np.zeros(SAMPLE_RATE, np.float32), s.asr_model, language="en"
             ),
             daemon=True,
         ).start()

@@ -1,10 +1,13 @@
 """The interfaces of the platform layer. A new platform implements these; macOS is `mac.py`.
 
-Every method returns an argument list (never a shell string) or a plain value. Running it stays with the caller.
+Every method returns an argument list (never a shell string) or a plain value, and running it stays with the caller.
+The one exception is `Recognition`, which runs the recogniser in process.
 """
 
 from abc import ABC, abstractmethod
+from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import Any
 
 
 class PlatformUnsupported(RuntimeError):
@@ -99,6 +102,30 @@ class Speech(ABC):
         """The module the speech worker process runs: the native engine when `native`, else the portable one."""
 
 
+class Recognition(ABC):
+    """The local speech recogniser (Whisper on MLX on Apple silicon). Unlike the other features this one runs in
+    process: it hands back a Whisper-style result (`text`, `language`, `segments`), not a command."""
+
+    def available(self) -> bool:
+        return True
+
+    @abstractmethod
+    def preload(self) -> None:
+        """Import the engine now, so its import cost is paid at start-up rather than on the first utterance."""
+
+    @abstractmethod
+    def transcribe(self, audio: Any, model: str, **options: Any) -> dict:
+        """One transcription of 16 kHz mono float audio with the given model; options are Whisper's own."""
+
+    @abstractmethod
+    def resources(self, release_model: bool = True) -> AbstractContextManager[None]:
+        """Memory limits around one recognition, and (when `release_model`) dropping the loaded model after it."""
+
+    @abstractmethod
+    def seed(self, value: int) -> None:
+        """Seed the engine's sampler, so the temperature fallback decodes the same way every time."""
+
+
 class Platform(ABC):
     name: str
     services: LoginServices
@@ -106,6 +133,7 @@ class Platform(ABC):
     automation: Automation
     audio: AudioConverter
     speech: Speech
+    recognition: Recognition
 
 
 class _Missing:
@@ -138,3 +166,4 @@ class Unsupported(Platform):
         self.automation = _Missing(name, "App automation")  # type: ignore[assignment]
         self.audio = _Missing(name, "The system audio converter")  # type: ignore[assignment]
         self.speech = _Missing(name, "Local speech")  # type: ignore[assignment]
+        self.recognition = _Missing(name, "Local speech recognition")  # type: ignore[assignment]

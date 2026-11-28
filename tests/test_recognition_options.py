@@ -14,7 +14,7 @@ from tests.harness import make_session
 class RecognitionOptionsTests(unittest.TestCase):
     def transcribe(self, s, recognizer, audio):
         with (
-            patch.object(asr, "mlx_whisper", recognizer),
+            patch.object(asr, "recognizer", recognizer),
             patch.object(asr, "close_backend", Mock()),
             patch.object(asr, "recognition_resources", lambda release: contextlib.nullcontext()),
         ):
@@ -52,7 +52,7 @@ class SilentRecognitionTests(unittest.TestCase):
         recognizer = Mock()
         s = make_session()
         for audio in (np.zeros(16000), np.random.default_rng(1).normal(0, 0.001, 16000)):
-            with patch.object(asr, "mlx_whisper", recognizer):
+            with patch.object(asr, "recognizer", recognizer):
                 self.assertEqual(asr.transcribe(s, audio), ("", "?", 1.0))
         recognizer.transcribe.assert_not_called()
         s.tts.suspend.assert_not_called()

@@ -230,23 +230,21 @@ def whisper_verify() -> Any:
     accepts only a transcript the wake regex matches at the start (Julius / hey Julius, not Julia or Julian)."""
     import time
 
-    import mlx.core as mx
-    import mlx_whisper
-
-    from julius import config
+    from julius import config, platforms
     from julius.audio.listening import has_wake
     from julius.audio.speech_text import fix_transcript
 
     hint = config.asr_initial_prompt(wake=True)
     repo = "mlx-community/whisper-small.en-mlx"
+    recognizer = platforms.current().recognition
 
     def verify(clip: Any) -> Any:
-        mx.random.seed(1301)
+        recognizer.seed(1301)
         t0 = time.perf_counter()
         text = fix_transcript(
-            mlx_whisper.transcribe(
+            recognizer.transcribe(
                 clip.astype(np.float32),
-                path_or_hf_repo=repo,
+                repo,
                 condition_on_previous_text=False,
                 language="en",
                 no_speech_threshold=0.6,
