@@ -293,3 +293,23 @@ class FeedHeaderEnd(unittest.TestCase):
             self.assertTrue(got.startswith(b"HTTP/1.1 401"), got)
         finally:
             srv.stop()
+
+    def test_a_header_line_without_a_colon_is_refused(self):
+        """Found by the 24-hour fuzz: a bare "Host" line was skipped, so parsers could disagree on the headers."""
+        token = "t" * 32
+        hub = ev.EventHub()
+        srv = ev.EventServer(hub, port=0, token=token).start()
+        try:
+            s = socket.create_connection(("127.0.0.1", srv.port), timeout=5)
+            s.sendall(
+                (
+                    f"GET / HTTP/1.1\r\nHost\r\nHost: 127.0.0.1:{srv.port}\r\nUpgrade: websocket\r\n"
+                    "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    f"Sec-WebSocket-Version: 13\r\nAuthorization: Bearer {token}\r\n\r\n"
+                ).encode()
+            )
+            got = s.recv(64)
+            s.close()
+            self.assertTrue(got.startswith(b"HTTP/1.1 400"), got)
+        finally:
+            srv.stop()

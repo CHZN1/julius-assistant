@@ -529,7 +529,14 @@ def replay(paths):
         port = {"ui": t.ui.port, "feed": t.feed.port, "panel": t.panel.port}.get(f["server"])
         if port is None:
             continue
-        outcome, resp = exchange(port, base64.b64decode(f["data"]), wait_body=f["server"] != "feed")
+        data = base64.b64decode(f["data"])
+        # the recorded run had its own throwaway token: swap in this run's, or every replay is a plain 401
+        data = re.sub(
+            rb"(Bearer |julius\.token\.)[A-Za-z0-9_-]{16,}",
+            lambda m: m.group(1) + t.token.encode(),
+            data,
+        )
+        outcome, resp = exchange(port, data, wait_body=f["server"] != "feed")
         print(p, f["kind"], "->", outcome, resp[:120])
     return 0
 

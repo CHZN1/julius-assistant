@@ -287,7 +287,10 @@ class _Client(threading.Thread):
             ]
             hdr = dict(pairs)
             names = [k for k, _ in pairs]
-            if any(names.count(k) > 1 for k in SINGLE_HEADERS):
+            malformed = any(":" not in line for line in lines[1:])
+            if malformed or any(names.count(k) > 1 for k in SINGLE_HEADERS):
+                # a header line with no colon is refused (found by the 24-hour fuzz): skipping it would let two
+                # parsers read different headers
                 # found by fuzzing: a repeated Origin or Host would otherwise be judged by its last copy only
                 self.sock.sendall(
                     b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
