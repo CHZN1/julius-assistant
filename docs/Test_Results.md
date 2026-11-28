@@ -1,3 +1,9 @@
+> **Legacy note (2026-11-28):** the in-process MLX brain has been removed: the `mlx` and `mlx-conversation-test`
+> profiles, `JULIUS_BACKEND=mlx`, `scripts/qwen3_mlx_smoke.py` and `scripts/qwen3_mlx_tools_smoke.py`, and the
+> cached Qwen3 MLX models. Entries below that mention them are a record of what was measured then, not commands that
+> still work. The default cloud brain and the Ollama brain (with its llama3.2 fallback) are unchanged. The MLX
+> *voice* and MLX *Whisper* are still in use.
+
 ## Capture timing and roadmap refresh — October 6, 2026
 
 Implemented microphone arrival timestamps using perf_counter. Main-loop silence/duration measurements now use capture timestamps rather than wall-clock processing times. A capture gap longer than max(2 seconds, twice the configured endpoint) discards partial audio/preroll; backward timestamps also reset. Microphone callback retains copied samples, and calibration reads the updated queue format. Endpoint setting, voice identity, silence gates and model sampling are unchanged. This addresses main-loop backlog timing and interrupted capture; callback scheduling itself and real PortAudio discontinuities still require live validation.
@@ -46,6 +52,8 @@ Session exited cleanly after /quit: 399.03s, minimum free memory 32%, peak swap 
 Next priorities: recognition accuracy on technical terms without hallucination-prone vocabulary hints; endpoint timing without clipping speech; longer follow-up/correction and silence tests. Preserve accepted speech flow and seed-1301 identity. Regular launcher default remains unchanged; new profile remains opt-in.
 
 ## Conversation quality and backend comparison — October 5, 2026
+
+*(Legacy: the `mlx-conversation-test` profile and the MLX brain were removed on 2026-11-28.)*
 
 Current supervised target is the opt-in `mlx-conversation-test` profile. The
 regular default remains Llama3.2:3b with Torch Qwen voice; do not silently change
@@ -530,7 +538,7 @@ Run from this project in the existing `torch` environment:
 ./run_julius.sh
 JULIUS_PROFILE=fast ./run_julius.sh
 JULIUS_PROFILE=custom-voice ./run_julius.sh
-JULIUS_PROFILE=mlx ./run_julius.sh
+JULIUS_PROFILE=mlx ./run_julius.sh   # legacy: removed 2026-11-28
 ```
 
 The launcher now defaults to custom-voice. Explicit JULIUS_BACKEND, JULIUS_MODEL, and JULIUS_TTS override a profile. A new voice reference can be set with JULIUS_VOICE_REFERENCE. The clone uses speaker embedding mode, so its perceived resemblance still needs the user's listening review.
@@ -580,7 +588,7 @@ Custom voice combined-runtime results are saved separately. Physical capture/pla
 python test_julius_routing.py
 python test_julius_candidate.py
 JULIUS_BACKEND=ollama python benchmark_julius.py --output benchmarks/ollama-repeat.json
-JULIUS_BACKEND=mlx python benchmark_julius.py --output benchmarks/mlx-repeat.json
+JULIUS_BACKEND=mlx python benchmark_julius.py --output benchmarks/mlx-repeat.json   # legacy: removed 2026-11-28
 JULIUS_BACKEND=ollama JULIUS_MODEL=llama3.2:3b python benchmark_conversation.py
 JULIUS_TTS=kokoro python benchmark_tts.py
 JULIUS_TTS=qwen-clone python benchmark_tts.py

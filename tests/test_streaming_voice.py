@@ -16,8 +16,8 @@ from tests.harness import make_session
 
 class StreamingProtocolTests(unittest.TestCase):
     def test_reminder_normalization_preserves_body_and_reference_text(self):
-        from julius.audio.mlx_voice_support import normalize_speech
         from julius.audio.voice_identity import REF_TEXT
+        from julius.platforms.mac_speech.voice_support import normalize_speech
 
         self.assertEqual(
             normalize_speech("Reminder: Sam, check this."),

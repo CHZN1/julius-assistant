@@ -33,7 +33,7 @@ DATA = ROOT / "wake" / "data"
 SR = 16000
 JULIUS_VOICES = {
     "am_adam"
-}  # legacy Kokoro voice of Julius; the live voice is the seed-1301 Qwen clone (julius_mlx_tts_worker.py)
+}  # legacy Kokoro voice of Julius; the live voice is the seed-1301 Qwen clone (julius/platforms/mac_speech/worker.py)
 
 
 def resample(x: Any, sr_in: Any) -> Any:
@@ -111,9 +111,10 @@ def kokoro_clips(pipe: Any, text: str, voice: Any, speed: Any) -> Any:
 
 def julius_voice_clips(lines: Any) -> Any:
     """Julius's live voice: the isolated MLX Qwen worker with his reference prompts (read-only use; the voice itself is not changed)."""
-    exe = ROOT / ".venv-mlx-tts" / "bin" / "python"
+    from julius import platforms
+
     proc = subprocess.Popen(
-        [str(exe), "-m", "julius.audio.mlx_tts_worker"],
+        platforms.current().speech.worker_command(ROOT, True),
         cwd=str(ROOT),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,

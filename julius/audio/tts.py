@@ -57,16 +57,13 @@ class SpeechEngine:
 
         root = REPO_ROOT
         mlx = self.backend == "qwen-mlx"
-        executable = root / (".venv-mlx-tts/bin/python" if mlx else ".venv-qwen-tts/bin/python")
+        speech = platforms.current().speech
+        executable = speech.worker_python(root, mlx)
         if not executable.exists():
             raise RuntimeError("Qwen voice environment missing; see JULIUS_TEST_RESULTS.md")
         self._worker_buffer = b""
         self.worker = subprocess.Popen(
-            [
-                str(executable),
-                "-m",
-                platforms.current().speech.tts_worker(mlx),
-            ],
+            speech.worker_command(root, mlx),
             cwd=str(root),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

@@ -138,7 +138,7 @@ class TempDirTests(unittest.TestCase):
             )
 
     def test_speech_workers_keep_their_scratch_folder_out_of_the_system_temp_dir(self):
-        for f in ("julius/audio/mlx_tts_worker.py", "julius/audio/tts_worker.py"):
+        for f in ("julius/platforms/mac_speech/worker.py", "julius/audio/tts_worker.py"):
             self.assertIn("state.tmp_dir()", Path(f).read_text())
 
 

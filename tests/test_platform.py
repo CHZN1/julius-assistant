@@ -99,8 +99,33 @@ class MacCommands(unittest.TestCase):
             self.assertEqual(a.path(), "/usr/bin/afconvert")
 
     def test_speech_worker(self):
-        self.assertEqual(self.m.speech.tts_worker(True), "julius.audio.mlx_tts_worker")
+        self.assertEqual(self.m.speech.tts_worker(True), "julius.platforms.mac_speech.worker")
         self.assertEqual(self.m.speech.tts_worker(False), "julius.audio.tts_worker")
+        # slice 3: the worker's interpreter, as tts.py and wake/build_dataset.py built it before the move
+        root = Path("/r")
+        self.assertEqual(self.m.speech.worker_python(root, True), root / ".venv-mlx-tts/bin/python")
+        self.assertEqual(
+            self.m.speech.worker_python(root, False), root / ".venv-qwen-tts/bin/python"
+        )
+        self.assertEqual(
+            self.m.speech.worker_command(root, True),
+            ["/r/.venv-mlx-tts/bin/python", "-m", "julius.platforms.mac_speech.worker"],
+        )
+        self.assertEqual(
+            self.m.speech.worker_command(root, False),
+            ["/r/.venv-qwen-tts/bin/python", "-m", "julius.audio.tts_worker"],
+        )
+
+    def test_memory_pressure(self):
+        mem = self.m.memory
+        self.assertEqual(mem.pressure_command(), ["/usr/bin/memory_pressure", "-Q"])
+        self.assertEqual(mem.swap_command(), ["/usr/sbin/sysctl", "vm.swapusage"])
+        out = "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 41%\n"
+        self.assertEqual(mem.free_percent(out), 41)
+        swap = "vm.swapusage: total = 3072.00M  used = 1830.25M  free = 1241.75M  (encrypted)\n"
+        self.assertEqual(mem.swap_mb(swap), 1830.25)
+        with self.assertRaises(AttributeError):
+            mem.free_percent("nothing here")
 
 
 class MacRecognition(unittest.TestCase):
@@ -199,19 +224,26 @@ class OtherPlatforms(unittest.TestCase):
         self.assertIn("linux", str(e.exception))
         self.assertFalse(p.recognition.available())
         with self.assertRaises(platforms.PlatformUnsupported):
+            p.memory.pressure_command()
+        with self.assertRaises(platforms.PlatformUnsupported):
             p.recognition.transcribe([], "model")
 
 
 # Exact command strings that only the platform layer may write. A caller that needs one asks platforms.current().
-MAC_ONLY = {"launchctl", "afconvert", "/usr/bin/osascript", "/usr/bin/clang", "-framework"}
+MAC_ONLY = {
+    "launchctl",
+    "afconvert",
+    "/usr/bin/osascript",
+    "/usr/bin/clang",
+    "-framework",
+    "/usr/bin/memory_pressure",
+    "/usr/sbin/sysctl",
+    ".venv-mlx-tts/bin/python",
+}
 LAYER = ROOT / "julius" / "platforms"
 MLX_PACKAGES = {"mlx", "mlx_whisper", "mlx_lm", "mlx_audio"}
-# Not behind the layer yet (docs/PLATFORM.md). This list only shrinks.
-MLX_STILL_TO_MOVE = {
-    "julius/audio/mlx_tts_worker.py",  # the Mac speech worker itself, chosen by platforms.current().speech
-    "julius/audio/mlx_voice_support.py",  # used only by that worker
-    "julius/brain/backend.py",  # the local language model
-}
+# Not behind the layer yet (docs/PLATFORM.md). This list only shrinks; empty since slice 3 (2026-11-28).
+MLX_STILL_TO_MOVE: set[str] = set()
 
 
 class Boundary(unittest.TestCase):

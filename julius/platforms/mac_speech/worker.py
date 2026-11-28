@@ -41,12 +41,12 @@ from typing import Never
 import mlx.core as mx
 import numpy as np
 
-from julius.audio.mlx_voice_support import (
+from julius.audio.voice_identity import REF_TEXT, delivery_mode, speech_chunks
+from julius.platforms.mac_speech.voice_support import (
     load_reference_prompts,
     load_voice_model,
     normalize_speech,
 )
-from julius.audio.voice_identity import REF_TEXT, delivery_mode, speech_chunks
 
 mx.set_cache_limit(256 * 1024**2)
 mx.set_memory_limit(5 * 1024**3)

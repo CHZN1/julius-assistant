@@ -4,7 +4,6 @@ This is a handoff foundation, not a memory-cap guarantee. Real model jobs must
 also run under the existing resource guard until their peak usage is measured.
 """
 
-import re
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -12,20 +11,18 @@ from contextlib import contextmanager
 from typing import Any
 from unittest.mock import Mock
 
+from julius import platforms
+
 
 class ResourceUnavailable(RuntimeError):
     pass
 
 
 def mac_memory_snapshot() -> Any:
-    pressure = subprocess.check_output(["/usr/bin/memory_pressure", "-Q"], text=True, timeout=5)
-    swap = subprocess.check_output(["/usr/sbin/sysctl", "vm.swapusage"], text=True, timeout=5)
-    return {
-        "free_percent": int(
-            re.search(r"System-wide memory free percentage: (\d+)%", pressure).group(1)
-        ),
-        "swap_mb": float(re.search(r"used = ([\d.]+)M", swap).group(1)),
-    }
+    memory = platforms.current().memory
+    pressure = subprocess.check_output(memory.pressure_command(), text=True, timeout=5)
+    swap = subprocess.check_output(memory.swap_command(), text=True, timeout=5)
+    return {"free_percent": memory.free_percent(pressure), "swap_mb": memory.swap_mb(swap)}
 
 
 class ModelResources:

@@ -20,7 +20,7 @@ subprocess.run(argv, capture_output=True, text=True)
   - `available()` answers False;
   - anything else raises `PlatformUnsupported` naming the feature.
 
-## Behind the layer (slices 1 and 2, 2026-11-28)
+## Behind the layer (slices 1 to 3, 2026-11-28)
 
 | Interface | macOS | Used by |
 |---|---|---|
@@ -29,7 +29,13 @@ subprocess.run(argv, capture_output=True, text=True)
 | `automation` (scripting other apps) | `/usr/bin/osascript -l JavaScript` | `brain/apple.py` (Calendar and Reminders) |
 | `audio` (the OS's own converter, when ffmpeg is missing) | `afconvert` | `music/convert.py`, `music/analysis.py` |
 | `speech` (which speech worker runs) | the MLX worker, or the portable one | `audio/tts.py` |
+| `memory` (slice 3: is there room to keep a model loaded) | `/usr/bin/memory_pressure -Q` and `/usr/sbin/sysctl vm.swapusage`, and parsers for their output | `brain/backend.py` (keep the Ollama brain loaded?), `audio/model_resources.py` |
+| `speech.worker_python` / `worker_command` (slice 3) | `.venv-mlx-tts/bin/python -m julius.platforms.mac_speech.worker`, or the portable worker in `.venv-qwen-tts` | `audio/tts.py`, `wake/build_dataset.py` |
 | `recognition` (slice 2: speech recognition, in process) | mlx-whisper, with MLX's cache and memory limits and model release around each run, and its sampler seed | `runtime/asr.py`, `wake/stream.py`, `audio/asr_resources.py` (and through it `runtime/handlers.py`) |
+
+The Mac speech worker itself (Qwen3-TTS on MLX, its own process) now lives in the layer as
+`julius/platforms/mac_speech/` (`worker.py`, `voice_support.py`), moved from `julius/audio/` with only its import line
+changed. Another platform supplies its own worker module that speaks the same stdin/stdout lines.
 
 `recognition` is the one feature that runs something itself rather than handing back a command: Whisper runs inside
 Julius's process, so the interface is `transcribe(audio, model, **options)`, `resources(release_model)`, `seed(n)` and
@@ -40,23 +46,25 @@ How this is checked:
 - Its `Boundary` test fails if `launchctl`, `afconvert`, `/usr/bin/osascript`, `/usr/bin/clang` or `-framework` shows
   up as a string anywhere in `julius/` outside the layer.
 - A second Boundary test fails if `mlx`, `mlx_whisper`, `mlx_lm` or `mlx_audio` is imported in `julius/` outside the
-  layer, except the modules listed as still to move (that list only shrinks).
+  layer. Since slice 3 there are no exceptions left.
 - Before each commit, the old modules (from git) and the new ones were run side by side with recording fakes:
   - slice 1: all 73 traced commands and results identical (every convert format, rate and depth, plus the service,
     soak, hotkey, Vision, Apple and analysis paths);
   - slice 2: all 342 calls reaching mlx-whisper and mlx.core identical, across 36 combinations of language, resident
     model, hint and wake/request, plus the early load, the wake check's seed and decode, and the resource limits kept,
-    released and released after an error. A deliberately changed memory limit in a copy was caught.
+    released and released after an error. A deliberately changed memory limit in a copy was caught;
+  - slice 3: the brain backend's calls to Ollama, the cloud brain and the memory check were identical in 7 scenarios
+    (cloud with its offline fallback, local mode, Ollama, the llama3.2 fallback after a missing model, batch size, no
+    fallback, another model: 60 calls); the worker launch and memory checks were identical (11 calls) once the copy's
+    own folder and the worker's new module name are named.
 
 ## Not behind it yet (next slices)
 
-- **MLX models still imported directly:**
-  - `brain/backend.py`, the local language model (load, generate, prompt cache): needs a local-model interface.
-  - `audio/mlx_tts_worker.py` and `audio/mlx_voice_support.py`, the Mac speech worker. It is already chosen through
-    `speech.tts_worker`, so another platform supplies its own worker module; these two are the Mac implementation
-    and could move under `julius/platforms/` once the worker's module path is no longer used by name.
-  - The research scripts in `evals/` (wake, ASR and audio regressions) call mlx-whisper directly. They are Mac
-    measurement tools and stay as they are.
+- **The old MLX brain was removed** (2026-11-28, Roy's decision): the `mlx` and `mlx-conversation-test` profiles,
+  `JULIUS_BACKEND=mlx` and its two smoke scripts. The local brain is Ollama over HTTP, which is not Mac-only.
+  `diagnostics/bench_mlx.py` (a benchmark of that brain) no longer runs and is waiting for Roy's yes to delete.
+- The research scripts in `evals/` (wake, ASR and audio regressions) call mlx-whisper directly. They are Mac
+  measurement tools and stay as they are.
 - **Other Mac commands:**
   - `/usr/bin/sandbox-exec` (`agents/code_agent.py`): the seatbelt profile. Another OS needs its own sandbox, and
     the escape tests come with it.

@@ -16,7 +16,7 @@ VOICE_REPO = "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16"
 
 
 def voice_cache_dir() -> Path:
-    """The Hugging Face cache the voice worker uses (julius.audio.mlx_tts_worker)."""
+    """The Hugging Face cache the voice worker uses (julius.platforms.mac_speech.worker)."""
     return Path(os.environ.get("HF_HOME") or REPO_ROOT / ".cache" / "huggingface-mlx-tts") / "hub"
 
 

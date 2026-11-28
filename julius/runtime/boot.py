@@ -25,7 +25,7 @@ from julius.audio.mic_gate import MicrophoneGate
 from julius.audio.selfecho import SelfEcho
 from julius.audio.tts import SpeechEngine
 from julius.brain.apple import AppleProvider
-from julius.brain.backend import LLM_BACKEND, _offline_chat, prepare_backend
+from julius.brain.backend import LLM_BACKEND, _offline_chat
 from julius.brain.intents import LiveIntentRouter
 from julius.brain.vision_mode import create_vision
 from julius.memory import commands, store
@@ -112,9 +112,6 @@ def setup_vision(s: Session) -> None:
     ).start()
     if not s.eyes.enabled:
         log.console("  [vision disabled — camera and perception models not loaded]", flush=True)
-    if os.environ.get("JULIUS_MLX_BRAIN_PREPARE") == "1":
-        log.console("preparing native reasoning; weights will unload before voice...", flush=True)
-        prepare_backend()
 
 
 def duplex_wanted(s: Session) -> bool:

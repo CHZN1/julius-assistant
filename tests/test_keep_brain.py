@@ -22,9 +22,9 @@ class KeepBrainTests(unittest.TestCase):
         ):
             self.assertFalse(backend.keep_brain_loaded())
 
-    def test_native_mlx_brain_always_releases(self):
+    def test_only_the_ollama_brain_stays_loaded(self):
         with (
-            patch.object(backend, "LLM_BACKEND", "mlx"),
+            patch.object(backend, "LLM_BACKEND", "cloud"),
             patch.object(backend, "_free_memory_percent", return_value=90),
         ):
             self.assertFalse(backend.keep_brain_loaded())

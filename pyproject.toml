@@ -43,7 +43,7 @@ max-complexity = 20
 "julius/log.py" = ["T20"]
 # E402 in the runnable tools: they put the repository root on sys.path before importing the package, so they
 # work from a plain checkout without `pip install -e .`. The speech workers set environment variables (cache dirs, worker mode) before importing mlx/torch.
-"julius/audio/mlx_tts_worker.py" = ["E402"]
+"julius/platforms/mac_speech/worker.py" = ["E402", "T20"]
 "julius/audio/tts_worker.py" = ["E402"]
 
 [tool.ruff.format]

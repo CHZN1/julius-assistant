@@ -101,6 +101,32 @@ class Speech(ABC):
     def tts_worker(self, native: bool) -> str:
         """The module the speech worker process runs: the native engine when `native`, else the portable one."""
 
+    @abstractmethod
+    def worker_python(self, root: Path, native: bool) -> Path:
+        """The interpreter of the worker's own environment (each voice engine has its own venv under `root`)."""
+
+    def worker_command(self, root: Path, native: bool) -> list[str]:
+        return [str(self.worker_python(root, native)), "-m", self.tts_worker(native)]
+
+
+class Memory(ABC):
+    """How much memory is free, for deciding whether a model may stay loaded. Commands to run, and parsers for
+    their output (the parsers raise on output they don't recognise; callers decide what that means)."""
+
+    @abstractmethod
+    def pressure_command(self) -> list[str]: ...
+
+    @abstractmethod
+    def free_percent(self, output: str) -> int:
+        """The system-wide free memory percentage in `pressure_command`'s output."""
+
+    @abstractmethod
+    def swap_command(self) -> list[str]: ...
+
+    @abstractmethod
+    def swap_mb(self, output: str) -> float:
+        """Swap in use, in MB, from `swap_command`'s output."""
+
 
 class Recognition(ABC):
     """The local speech recogniser (Whisper on MLX on Apple silicon). Unlike the other features this one runs in
@@ -134,6 +160,7 @@ class Platform(ABC):
     audio: AudioConverter
     speech: Speech
     recognition: Recognition
+    memory: Memory
 
 
 class _Missing:
@@ -167,3 +194,4 @@ class Unsupported(Platform):
         self.audio = _Missing(name, "The system audio converter")  # type: ignore[assignment]
         self.speech = _Missing(name, "Local speech")  # type: ignore[assignment]
         self.recognition = _Missing(name, "Local speech recognition")  # type: ignore[assignment]
+        self.memory = _Missing(name, "The memory pressure check")  # type: ignore[assignment]

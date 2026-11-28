@@ -15,13 +15,8 @@ case "${JULIUS_PROFILE:-cloud}" in
     export JULIUS_KEEP_VOICE="${JULIUS_KEEP_VOICE:-1}"
     ;;
   custom-voice) PROFILE_BACKEND=ollama; PROFILE_MODEL=qwen3:4b-instruct-2507-q4_K_M; PROFILE_VOICE=qwen-clone ;;
-  conversation-test|mlx-conversation-test)
+  conversation-test)
     PROFILE_BACKEND=ollama; PROFILE_MODEL=qwen3:4b-instruct-2507-q4_K_M; PROFILE_VOICE=qwen-mlx
-    if [[ "${JULIUS_PROFILE}" == mlx-conversation-test ]]; then
-      PROFILE_BACKEND=mlx; PROFILE_MODEL="$JULIUS_PROJECT_DIR/.cache/julius-mlx-brain"
-      export JULIUS_MLX_BRAIN_MEMORY_GB=5
-      export JULIUS_MLX_BRAIN_PREPARE=1
-    fi
     export JULIUS_CONVERSATION_STYLE="${JULIUS_CONVERSATION_STYLE:-brief}"
     export JULIUS_LLM_BATCH_SIZE="${JULIUS_LLM_BATCH_SIZE:-128}"
     export JULIUS_MLX_KEEP_WORKER="${JULIUS_MLX_KEEP_WORKER:-1}"
@@ -29,8 +24,7 @@ case "${JULIUS_PROFILE:-cloud}" in
     export JULIUS_ASR_RELEASE_LLM=1
     export JULIUS_ASR_RESIDENT=0
     ;;
-  mlx) PROFILE_BACKEND=mlx; PROFILE_MODEL=mlx-community/Qwen3-8B-4bit; PROFILE_VOICE=kokoro ;;
-  *) print -u2 'Use JULIUS_PROFILE=cloud, cloud-torch, balanced, fast, custom-voice, conversation-test, mlx-conversation-test, or mlx'; exit 2 ;;
+  *) print -u2 'Use JULIUS_PROFILE=cloud, cloud-torch, balanced, fast, custom-voice, or conversation-test'; exit 2 ;;
 esac
 export JULIUS_BACKEND="${JULIUS_BACKEND:-$PROFILE_BACKEND}"
 export JULIUS_MODEL="${JULIUS_MODEL:-$PROFILE_MODEL}"

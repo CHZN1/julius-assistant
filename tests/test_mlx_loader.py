@@ -5,7 +5,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-from julius.audio.mlx_voice_support import load_voice_model
+from julius.platforms.mac_speech.voice_support import load_voice_model
 
 
 class CachedLoaderTests(unittest.TestCase):
@@ -47,7 +47,7 @@ class CachedLoaderTests(unittest.TestCase):
         }
         with (
             patch.dict(sys.modules, modules),
-            patch("julius.audio.mlx_voice_support.bound_decoder"),
+            patch("julius.platforms.mac_speech.voice_support.bound_decoder"),
         ):
             load_voice_model(decoder_only=True)
             self.assertIs(architecture.Qwen3TTSSpeechTokenizer, Tokenizer)

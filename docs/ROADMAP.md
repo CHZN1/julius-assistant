@@ -298,9 +298,9 @@ Nine stages, in order. Effort is in focused weeks for one developer working with
 
 | Mac-only part today | Where | Interface | Windows | Linux |
 |---|---|---|---|---|
-| MLX Whisper (speech recognition) | `runtime/asr.py`, `audio/asr_resources.py` | `SpeechToText` | faster-whisper (CUDA or CPU) or whisper.cpp | the same |
-| MLX Qwen3-TTS voice worker | `audio/mlx_tts_worker.py`, `mlx_voice_support.py` | `TextToSpeech` | the same Qwen3-TTS weights through PyTorch or ONNX on CUDA; a CPU fallback voice (Kokoro or Piper) **[A]**; the voice needs re-tuning | the same |
-| MLX local brain | `brain/backend.py` (`mlx`) | Stage 3 provider | Ollama or llama.cpp | the same |
+| MLX Whisper (speech recognition) | `platforms/mac.py` (`MlxWhisper`), used by `runtime/asr.py` | `SpeechToText` | faster-whisper (CUDA or CPU) or whisper.cpp | the same |
+| MLX Qwen3-TTS voice worker | `platforms/mac_speech/worker.py`, `voice_support.py` | `TextToSpeech` | the same Qwen3-TTS weights through PyTorch or ONNX on CUDA; a CPU fallback voice (Kokoro or Piper) **[A]**; the voice needs re-tuning | the same |
+| ~~MLX local brain~~ (removed 2026-11-28; the local brain is Ollama, which is not Mac-only) | | | | |
 | Apple Vision OCR and screen capture | `visiond/visiond.m`, `agents/vision.py` (`screencapture`) | `ScreenReader`, `OCR` | Windows.Graphics.Capture plus Windows.Media.Ocr | xdg-desktop-portal screenshot plus Tesseract or PaddleOCR |
 | launchd LaunchAgent | `service/service.py`, soak tools | `ServiceManager` | a Task Scheduler task at logon | a `systemd --user` unit |
 | Carbon hotkeys | `hotkeyd/hotkeyd.c`, `service/hotkey.py` | `GlobalHotkeys` | `RegisterHotKey` | X11 `XGrabKey`; on Wayland, the GlobalShortcuts portal where the desktop supports it, otherwise a documented manual binding |

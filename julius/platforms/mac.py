@@ -4,6 +4,7 @@ caller used to build itself (tests/test_platform.py pins each one)."""
 import gc
 import importlib
 import os
+import re
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -94,7 +95,24 @@ class Afconvert(base.AudioConverter):
 
 class MlxSpeech(base.Speech):
     def tts_worker(self, native: bool) -> str:
-        return "julius.audio.mlx_tts_worker" if native else "julius.audio.tts_worker"
+        return "julius.platforms.mac_speech.worker" if native else "julius.audio.tts_worker"
+
+    def worker_python(self, root: Path, native: bool) -> Path:
+        return root / (".venv-mlx-tts/bin/python" if native else ".venv-qwen-tts/bin/python")
+
+
+class MemoryPressure(base.Memory):
+    def pressure_command(self) -> list[str]:
+        return ["/usr/bin/memory_pressure", "-Q"]
+
+    def free_percent(self, output: str) -> int:
+        return int(re.search(r"free percentage: (\d+)%", output).group(1))  # type: ignore[union-attr]
+
+    def swap_command(self) -> list[str]:
+        return ["/usr/sbin/sysctl", "vm.swapusage"]
+
+    def swap_mb(self, output: str) -> float:
+        return float(re.search(r"used = ([\d.]+)M", output).group(1))  # type: ignore[union-attr]
 
 
 class MlxWhisper(base.Recognition):
@@ -145,3 +163,4 @@ class Mac(base.Platform):
         self.audio = Afconvert()
         self.speech = MlxSpeech()
         self.recognition = MlxWhisper()
+        self.memory = MemoryPressure()
