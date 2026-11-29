@@ -92,13 +92,29 @@ class GuardedServerMixin:
             self._guard.stop()
 
 
-class StrictRequestLine:
-    """For http.server handlers: a request line may hold printable characters and plain spaces only.
+def _control(text: str, allow_tab: bool) -> bool:
+    return any((ord(c) < 0x20 and not (allow_tab and c == "\t")) or ord(c) == 0x7F for c in text)
 
-    Python's parser splits the request line on any whitespace, so "GET /path\\x1cHTTP/1.1" (a control character in
-    place of the space) was accepted. Found by the 24-hour port fuzz (2026-11-28). It was not a bypass (the path and
-    token still had to be right), but two parsers that read one request differently is how request smuggling starts.
+
+class StrictRequestLine:
+    """For http.server handlers: no control characters in the request line (plain spaces only between its parts) or in
+    any header (a tab is allowed inside a value).
+
+    Both found by the 24-hour port fuzz (2026-11-28):
+    - Python's parser splits the request line on any whitespace, so "GET /path\\x1cHTTP/1.1" was accepted;
+    - its strip() treats \\x1c-\\x1f as whitespace, so "Authorization: Bearer <token>\\x1f" was accepted.
+
+    Neither was a bypass (the path and token still had to be right), but two parsers that read one request differently
+    is how request smuggling starts.
     """
+
+    def _refuse(self) -> bool:
+        self.close_connection = True
+        self.send_response(400)  # type: ignore[attr-defined]
+        self.send_header("Content-Length", "0")  # type: ignore[attr-defined]
+        self.send_header("Connection", "close")  # type: ignore[attr-defined]
+        self.end_headers()  # type: ignore[attr-defined]
+        return False
 
     def parse_request(self) -> bool:
         line = self.raw_requestline.rstrip(b"\r\n")  # type: ignore[attr-defined]
@@ -106,10 +122,10 @@ class StrictRequestLine:
             self.requestline = ""
             self.request_version = "HTTP/1.0"
             self.command = None
-            self.close_connection = True
-            self.send_response(400)  # type: ignore[attr-defined]
-            self.send_header("Content-Length", "0")  # type: ignore[attr-defined]
-            self.send_header("Connection", "close")  # type: ignore[attr-defined]
-            self.end_headers()  # type: ignore[attr-defined]
+            return self._refuse()
+        if not super().parse_request():  # type: ignore[misc]
             return False
-        return super().parse_request()  # type: ignore[misc]
+        for name, value in self.headers.items():  # type: ignore[attr-defined]
+            if _control(name, allow_tab=False) or _control(value, allow_tab=True):
+                return self._refuse()
+        return True

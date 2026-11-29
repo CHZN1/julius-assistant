@@ -428,7 +428,8 @@ class Fuzzer:
             host = (h.get(b"host") or [b""])[0].rsplit(b":", 1)[0].strip(b"[]").lower()
             if (
                 len(parts) < 2
-                or parts[1].split(b"#")[0] != self.t.panel_path.encode()  # a #fragment is dropped
+                # a #fragment is dropped, and so is an empty query (a bare "?"): the server reads both the same way
+                or parts[1].split(b"#")[0].removesuffix(b"?") != self.t.panel_path.encode()
                 or host not in (b"127.0.0.1", b"localhost", b"::1")
             ):
                 self.found("served-other", "panel", data, first.decode("latin-1"))
@@ -538,6 +539,9 @@ def replay(paths):
         )
         # and the panel picture: its name is random per run
         data = re.sub(rb"/fuzzpaneltoken123/p/[A-Za-z0-9_-]+\.[a-z]+", t.panel_path.encode(), data)
+        # and the ports in Host and Origin: the servers listened on other free ports then (otherwise a plain 403)
+        here = str(port).encode()
+        data = re.sub(rb"(127\.0\.0\.1|localhost|\[::1\]):\d{2,5}", rb"\1:" + here, data)
         outcome, resp = exchange(port, data, wait_body=f["server"] != "feed")
         print(p, f["kind"], "->", outcome, resp[:120])
     return 0

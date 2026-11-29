@@ -183,6 +183,20 @@ class PanelFileServer(Guarded, unittest.TestCase):
             self.assertTrue(got.startswith(b"HTTP/1.1 400"), (sep, got))
         self.assertTrue(self.good_request())
 
+    def test_a_control_character_in_a_header_value_is_refused(self):
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        s.sendall(
+            b"GET /tok123"
+            + self.ref.encode()
+            + b" HTTP/1.1\r\nHost: 127.0.0.1:"
+            + str(self.port).encode()
+            + b"\x1f\r\nConnection: close\r\n\r\n"
+        )
+        got = s.recv(64)
+        s.close()
+        self.assertTrue(got.startswith(b"HTTP/1.1 400"), got)
+        self.assertTrue(self.good_request())
+
     def good_request(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/tok123" + self.ref, headers={"Host": f"127.0.0.1:{self.port}"})
@@ -303,6 +317,36 @@ class UiRequestLine(unittest.TestCase):
                     got = s.recv(64)
                     s.close()
                     self.assertTrue(got.startswith(b"HTTP/1.0 400"), (line, got))
+            finally:
+                ch.stop()
+
+    def test_a_control_character_in_a_header_value_is_refused(self):
+        """Found by the 24-hour fuzz: "Authorization: Bearer <token>\\x1f" was accepted, because Python's strip() treats
+        \\x1f as whitespace. Only the right token got in, but the parsers disagreed. Header values may not hold control
+        characters other than tab."""
+        token = "t" * 32
+        with tempfile.TemporaryDirectory() as d:
+            ch = uc.Channel(token, {}, Path(d) / "audit.log", port=0).start()
+            try:
+                for value in (f"Bearer {token}\x1f", f"Bearer {token}\x1c", f"Bearer\x0b{token}"):
+                    s = socket.create_connection(("127.0.0.1", ch.port), timeout=5)
+                    s.sendall(
+                        f"GET /v1/ping HTTP/1.0\r\nHost: 127.0.0.1:{ch.port}\r\nAuthorization: {value}\r\n\r\n".encode(
+                            "latin-1"
+                        )
+                    )
+                    got = s.recv(64)
+                    s.close()
+                    self.assertTrue(got.startswith(b"HTTP/1.0 400"), (value, got))
+                s = socket.create_connection(("127.0.0.1", ch.port), timeout=5)
+                s.sendall(
+                    f"GET /v1/ping HTTP/1.0\r\nHost: 127.0.0.1:{ch.port}\r\nAuthorization: Bearer\t{token}\r\n\r\n".encode()
+                )
+                got = s.recv(64)
+                s.close()
+                self.assertFalse(
+                    got.startswith(b"HTTP/1.0 400"), got
+                )  # a tab is allowed in a header value
             finally:
                 ch.stop()
 
