@@ -197,6 +197,22 @@ class PanelFileServer(Guarded, unittest.TestCase):
         self.assertTrue(got.startswith(b"HTTP/1.1 400"), got)
         self.assertTrue(self.good_request())
 
+    def test_a_path_starting_with_two_slashes_is_refused(self):
+        """Found by the 24-hour fuzz: Python's parser turns a leading "//" into "/", so "GET //<token>/p/x.png" was served
+        (the right picture for the right token, but a second reading of the path)."""
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        s.sendall(
+            b"GET //tok123"
+            + self.ref.encode()
+            + b" HTTP/1.1\r\nHost: 127.0.0.1:"
+            + str(self.port).encode()
+            + b"\r\nConnection: close\r\n\r\n"
+        )
+        got = s.recv(64)
+        s.close()
+        self.assertTrue(got.startswith(b"HTTP/1.1 400"), got)
+        self.assertTrue(self.good_request())
+
     def good_request(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         c.request("GET", "/tok123" + self.ref, headers={"Host": f"127.0.0.1:{self.port}"})
@@ -317,6 +333,21 @@ class UiRequestLine(unittest.TestCase):
                     got = s.recv(64)
                     s.close()
                     self.assertTrue(got.startswith(b"HTTP/1.0 400"), (line, got))
+            finally:
+                ch.stop()
+
+    def test_a_path_starting_with_two_slashes_is_refused(self):
+        token = "t" * 32
+        with tempfile.TemporaryDirectory() as d:
+            ch = uc.Channel(token, {}, Path(d) / "audit.log", port=0).start()
+            try:
+                s = socket.create_connection(("127.0.0.1", ch.port), timeout=5)
+                s.sendall(
+                    f"GET //v1/ping HTTP/1.0\r\nHost: 127.0.0.1:{ch.port}\r\nAuthorization: Bearer {token}\r\n\r\n".encode()
+                )
+                got = s.recv(64)
+                s.close()
+                self.assertTrue(got.startswith(b"HTTP/1.0 400"), got)
             finally:
                 ch.stop()
 

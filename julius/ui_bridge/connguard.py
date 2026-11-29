@@ -103,6 +103,7 @@ class StrictRequestLine:
     Both found by the 24-hour port fuzz (2026-11-28):
     - Python's parser splits the request line on any whitespace, so "GET /path\\x1cHTTP/1.1" was accepted;
     - its strip() treats \\x1c-\\x1f as whitespace, so "Authorization: Bearer <token>\\x1f" was accepted.
+    - it folds a leading "//" in the path to "/", so "GET //<token>/p/x.png" was served; such paths get 400 too.
 
     Neither was a bypass (the path and token still had to be right), but two parsers that read one request differently
     is how request smuggling starts.
@@ -118,7 +119,9 @@ class StrictRequestLine:
 
     def parse_request(self) -> bool:
         line = self.raw_requestline.rstrip(b"\r\n")  # type: ignore[attr-defined]
-        if any(b < 0x20 or b == 0x7F for b in line):
+        target = line.split(b" ")[1] if line.count(b" ") >= 1 else b""
+        # a leading "//" is folded to "/" by Python's parser: a second reading of the path (24-hour fuzz, findings 8-9)
+        if any(b < 0x20 or b == 0x7F for b in line) or target.startswith(b"//"):
             self.requestline = ""
             self.request_version = "HTTP/1.0"
             self.command = None
