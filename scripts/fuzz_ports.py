@@ -17,6 +17,10 @@ A finding (saved as a replayable JSON file in --out) is any of:
 - a server that stops answering a known-good request;
 - threads above 200, or memory 500 MB above where it started.
 Exit status 1 when anything was found.
+
+Nothing secret reaches the disk or the log: every finding, detail and printed line goes through Redactor first, which
+turns this run's token, the real ~/.julius/ui_token (if there is one) and anything after "Bearer " into <TOKEN>, and
+the home folder into ~. --replay puts this run's token back in. tests/test_fuzz_redaction.py checks it.
 """
 
 import argparse
@@ -65,10 +69,70 @@ INTERESTING = [
 ]
 
 
+# ---- redaction: nothing secret is written or printed ----
+TOKEN_MARK = b"<TOKEN>"
+_AFTER_BEARER = re.compile(rb"(Bearer\s*|julius\.token\.)[A-Za-z0-9_-]{8,}")
+_TOKEN_RUN = re.compile(rb"[A-Za-z0-9_-]{8,}")
+
+
+def real_token_files():
+    """The live install's token files: never in the fuzz data, but redacted too in case one ever is."""
+    return [Path.home() / ".julius" / "ui_token"]
+
+
+class Redactor:
+    def __init__(self, *tokens):
+        found = {t.encode() for t in tokens if t}
+        for f in real_token_files():
+            with contextlib.suppress(OSError):
+                if v := f.read_text().strip():
+                    found.add(v.encode())
+        self.secrets = sorted(found, key=len, reverse=True)
+        self.home = str(Path.home()).encode()
+
+    def bytes(self, data: bytes) -> bytes:
+        for sec in self.secrets:
+            data = data.replace(sec, TOKEN_MARK)
+        # a mutated token (cut short, or a byte changed in the middle) leaves pieces: any 8+ character piece goes too
+        data = _TOKEN_RUN.sub(
+            lambda m: TOKEN_MARK if any(m.group() in sec for sec in self.secrets) else m.group(),
+            data,
+        )
+        data = _AFTER_BEARER.sub(lambda m: m.group(1) + TOKEN_MARK, data)
+        if len(self.home) > 1:
+            data = data.replace(self.home, b"~")
+        return data
+
+    def text(self, s: str) -> str:
+        return self.bytes(s.encode("utf-8", "surrogateescape")).decode("utf-8", "surrogateescape")
+
+    def leaks(self, blob: bytes) -> bool:
+        return any(sec in blob for sec in self.secrets)
+
+
+def say(redact, line):
+    print(redact.text(str(line)), flush=True)
+
+
+def restore_for_replay(data: bytes, t) -> bytes:
+    """A recorded finding as this run's servers need it: its token, picture name and ports."""
+    data = data.replace(TOKEN_MARK, t.token.encode())
+    # files from before redaction had the recorded run's own throwaway token: swap in this run's too
+    data = re.sub(
+        rb"(Bearer |julius\.token\.)[A-Za-z0-9_-]{16,}",
+        lambda m: m.group(1) + t.token.encode(),
+        data,
+    )
+    # the panel picture: its name is random per run
+    data = re.sub(rb"/fuzzpaneltoken123/p/[A-Za-z0-9_-]+\.[a-z]+", t.panel_path.encode(), data)
+    return data
+
+
 # ---- the servers under test ----
 class Targets:
     def __init__(self, root: Path):
         self.token = uc.ensure_token(root / "ui_token")
+        self.redact = Redactor(self.token)
         ok = lambda *a, **k: {"ok": True}  # noqa: E731
         handlers = {
             "typed": lambda t: {"queued": True},
@@ -354,18 +418,23 @@ class Fuzzer:
         with self.lock:
             self.findings += 1
             path = self.out / f"finding-{self.findings:04d}-{server}-{kind}.json"
-        path.write_text(
-            json.dumps(
-                {
-                    "kind": kind,
-                    "server": server,
-                    "detail": detail,
-                    "data": base64.b64encode(data).decode(),
-                },
-                indent=1,
-            )
+        r = self.t.redact
+        data, detail = r.bytes(data), r.text(detail)
+        text = json.dumps(
+            {
+                "kind": kind,
+                "server": server,
+                "detail": detail,
+                "data": base64.b64encode(data).decode(),
+            },
+            indent=1,
         )
-        print(f"FINDING {kind} on {server}: {detail} -> {path}", flush=True)
+        if r.leaks(text.encode()) or r.leaks(
+            data
+        ):  # never write a secret, even if redaction ever misses one
+            raise RuntimeError("redaction failed: finding not written")
+        path.write_text(text)
+        say(r, f"FINDING {kind} on {server}: {detail} -> {path}")
 
     def ui_case(self, rng, seeds):
         data = mutate(rng, rng.choice(seeds), seeds)
@@ -462,7 +531,7 @@ def run(args):
     t = Targets(root)
     seed = args.seed if args.seed is not None else random.randrange(2**32)
     fz = Fuzzer(t, out, seed)
-    print(f"fuzzing for {args.seconds:.0f} s, seed {seed}, findings in {out}", flush=True)
+    say(t.redact, f"fuzzing for {args.seconds:.0f} s, seed {seed}, findings in {out}")
     useeds, pseeds = ui_seeds(t), panel_seeds(t)
     stop = time.monotonic() + args.seconds
 
@@ -501,9 +570,9 @@ def run(args):
             rss = rss_mb()
             if rss - base_rss > MAX_RSS_GROWTH_MB:
                 fz.found("memory", "all", b"", f"rss {rss:.0f} MB, started at {base_rss:.0f} MB")
-            print(
+            say(
+                t.redact,
                 f"{time.strftime('%H:%M:%S')} cases={fz.cases} findings={fz.findings} threads={threading.active_count()} rss={rss:.0f}MB",
-                flush=True,
             )
     for w in workers:
         w.join(HANG_S + 5)
@@ -518,7 +587,7 @@ def run(args):
         "rss_end_mb": round(rss_mb()),
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
-    print(json.dumps(summary), flush=True)
+    say(t.redact, json.dumps(summary))
     return 1 if fz.findings else 0
 
 
@@ -530,20 +599,12 @@ def replay(paths):
         port = {"ui": t.ui.port, "feed": t.feed.port, "panel": t.panel.port}.get(f["server"])
         if port is None:
             continue
-        data = base64.b64decode(f["data"])
-        # the recorded run had its own throwaway token: swap in this run's, or every replay is a plain 401
-        data = re.sub(
-            rb"(Bearer |julius\.token\.)[A-Za-z0-9_-]{16,}",
-            lambda m: m.group(1) + t.token.encode(),
-            data,
-        )
-        # and the panel picture: its name is random per run
-        data = re.sub(rb"/fuzzpaneltoken123/p/[A-Za-z0-9_-]+\.[a-z]+", t.panel_path.encode(), data)
+        data = restore_for_replay(base64.b64decode(f["data"]), t)
         # and the ports in Host and Origin: the servers listened on other free ports then (otherwise a plain 403)
         here = str(port).encode()
         data = re.sub(rb"(127\.0\.0\.1|localhost|\[::1\]):\d{2,5}", rb"\1:" + here, data)
         outcome, resp = exchange(port, data, wait_body=f["server"] != "feed")
-        print(p, f["kind"], "->", outcome, resp[:120])
+        say(t.redact, f"{p} {f['kind']} -> {outcome} {resp[:120]!r}")
     return 0
 
 

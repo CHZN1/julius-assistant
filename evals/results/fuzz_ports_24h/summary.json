@@ -1,0 +1,9 @@
+{
+ "seed": 20261129,
+ "seconds": 86400.0,
+ "cases": 900403,
+ "findings": 9,
+ "peak_threads": 35,
+ "rss_start_mb": 42,
+ "rss_end_mb": 20
+}

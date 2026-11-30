@@ -1,0 +1,6 @@
+{
+ "kind": "auth-bypass",
+ "server": "ui",
+ "detail": "HTTP/1.0 200 OK\r\nServer: Julius Python/3.12.13\r\nDate: Sun, 29 Nov 2026 00:08:19 GMT\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"ok\": true}",
+ "data": "R0VUIC92MS9waW5nIEhUVFAvMS4xDQpIb3N0OiAxMjcuMC4wLjE6NTc2NTENCkF1dGhvcml6YXRpb246IEJlYXJlciA8VE9LRU4+HwoNCg=="
+}

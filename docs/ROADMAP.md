@@ -14,7 +14,7 @@ Updated November 24, 2026 (the next nine stages are planned under "Next stages")
 | F Voice polish and reliability | done (F1 to F3 built and live; Silero VAD skipped unless endpointing problems show; F4 soak ran 2026-11-08 to 11-09) |
 | H Senses (vision on demand, presence and gestures, ShazamKit, speaker profiles, whiteboard to text) | planned, nothing built |
 | G UI (orb app) | modes, typing, drops, installed app and login item built and in live testing; side-panel work (charts, images, vision, pixel art) waits for the user's go; image generation deferred (no provider) |
-| Next stages 1-9 (README and repo readiness, brand, bring your own model, Apple signing, security, platform layer and ports, reliability, feedback, hosted SaaS and pricing beta) | planned 2026-11-24; stage 3 (bring your own model) built 2026-11-25 except the coding tier's own loop; brand on hold; see "Next stages" |
+| Next stages 1-9 (README and repo readiness, brand, bring your own model, Apple signing, security, platform layer and ports, reliability, feedback, hosted SaaS and pricing beta) | planned 2026-11-24; stage 3 (bring your own model) built 2026-11-25 except the coding tier's own loop; stage 5 (security) complete for the local app 2026-11-29; brand on hold; see "Next stages" |
 
 Tests: 849 backend unit tests; free evals (routing, file 46/46, live data 14/14, memory); paid evals (planner, coding, research, live data).
 
@@ -150,7 +150,7 @@ Julius gets eyes, presence and more ears, always on-device where it can be and a
 5. **Whiteboard and handwritten notes to code, tasks or text**: a snapshot (confirmed per use) turned into a checklist, reminders, a code file proposal (staged through the coding agent, never written directly) or plain text.
 Open design points: camera and screen-recording permissions flow, the consent UI in the orb, retention (nothing stored by default), and how per-person memory is kept apart on disk.
 
-## Next stages (plan, 2026-11-24; nothing below is built)
+## Next stages (plan, 2026-11-24; the table gives each stage's status)
 
 Nine stages, in order. Effort is in focused weeks for one developer working with the coding agent **[A]**. Anything marked **[A]** is an assumption, not a measurement.
 
@@ -162,7 +162,7 @@ Nine stages, in order. Effort is in focused weeks for one developer working with
 | 2 | Brand: JULIUS wordmark | 1 wk once the maintainer's sketch exists | the maintainer's letter sketches |
 | 3 | Bring your own model | built 2026-11-25 (coding tier's own loop: planned, about 1.5 wk) | nothing |
 | 4 | Apple Developer Program: signing, notarization, ShazamKit | 1 wk plus Apple's waiting time | nothing; needed before any download is offered |
-| 5 | Security | 3-4 wk, plus an outside pentest | the threat model starts now; the pentest needs 9 |
+| 5 | Security | complete for the local app 2026-11-29; dependency and secret scanning from 2026-12-02; hosted abuse limits and the outside pentest come with 9 | the pentest needs 9 |
 | 6 | Platform layer, then Windows and Linux ports | 2 wk layer, then 4-6 wk per OS | 3 (local models make the ports usable without an API key) |
 | 7 | Reliability: load, soak, release evals | 2 wk, then ongoing | 9 for load tests; evals exist |
 | 8 | Feedback in the app | 1-2 wk | the orb app; 9 for the server half |
@@ -250,6 +250,8 @@ Nine stages, in order. Effort is in focused weeks for one developer working with
 - ShazamKit passes the saved acceptance test (every tier, clean and through the mic).
 
 ### Stage 5: Security
+
+**Status 2026-11-29: complete for the local app.** The threat model is written and kept up to date, the prompt-injection suite passes (120 of 120 runs), the coding-agent sandbox escape tests pass with tasks running as a separate low-privilege user, and CI runs as its own user. Fuzzing of the local ports: a 24-hour run of 900k cases, with all findings fixed and kept as regression tests; a 10-minute fuzz runs nightly. The real-browser DNS-rebinding test passes. Still to do: dependency and secret scanning in CI (open to contributors until 2026-12-02, then ours), and, with the hosted plan (Stage 9), its rate limits and the outside pentest.
 
 **Goals.** A written threat model, and tests that prove the defences hold, before any paid launch.
 

@@ -1,0 +1,6 @@
+{
+ "kind": "auth-bypass",
+ "server": "feed",
+ "detail": "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: SWNGiCqpdIC2HX8gaeV2y6Qd20c=\r\n\r\n",
+ "data": "R0VUIC8gSFRUUC8xLjENCkhvc3QNCkhvc3Q6IDEyNy4wLjAuMTo1NzY1Mg0KVXBncmFkZTogd2Vic29ja2V0DQpDb25uZWN0aW9uOiBVcGdyYWRlDQpTZWMtV2ViU29ja2V0LUtleTogQUljcS9Ic2lRNE9rc0c5VldseHpLUT09DQpTZWMtV2ViU29ja2V0LVZlcnNpb246IDEzDQpBdXRob3JpemF0aW9uOiBCZWFyZXIgPFRPS0VOPg0KDQo="
+}

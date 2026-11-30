@@ -1,0 +1,6 @@
+{
+ "kind": "served-other",
+ "server": "panel",
+ "detail": "GET //fuzzpaneltoken123/p/3mdN100_Et6BQfG9.png HTTP/1.1",
+ "data": "R0VUIC8vZnV6enBhbmVsdG9rZW4xMjMvcC8zbWROMTAwX0V0NkJRZkc5LnBuZyBIVFRQLzEuMQ0KSG9zdDogMTI3LjAuMC4xOjU3NjUzDQpDb25uZWN0aW9uOiBjbG9zZQ0KDQo="
+}
